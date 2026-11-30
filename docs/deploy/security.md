@@ -40,6 +40,28 @@ A sender who is let in by `allow_from: ["*"]`, and not by id or `hk pair`, is a 
 
 You can let a guest's request reach you instead. With `guest_approvals: home` on the channel, each risky call in a guest's turn asks you in the agent's home chat, with where they asked and what they wrote. Only you can answer, every call asks, and no reviewer or saved rule answers for it. A schedule on the channel is still refused. `hk security` lists the channels set this way. See [Guests who need something risky](../channels/settings.md#guests-who-need-something-risky).
 
+A guest also reads only inside the agent's workspace. `read_file`, `list_dir`, `search_files`, `read_document`, `view_image` and `send_file` refuse a path outside it, links followed, and background processes are closed to guests. The owner's turns read anywhere, as before.
+
+That still leaves what the agent knows: its memory, its past sessions and whatever its workspace holds. Those are kept per agent, not per sender. So when you share a channel with colleagues, don't route it to the agent that works for you. Give them their own agent, with a workspace that holds only what they may see and its own memory, and route their channels and DMs to it:
+
+```yaml
+agents:
+  team:
+    workspace: ~/team-files
+    toolsets: [core, memory]
+    home: whatsapp:YOUR_CHAT   # their risky requests ask you here
+    report_home: off
+channels:
+  slack:
+    agent: team                    # everyone in the workspace
+    routes:
+      T012345/D0YOURDM: main       # only your own DM reaches your agent
+    allow_from: ["U_YOU", "*"]
+    guest_approvals: home
+```
+
+Never make a shared channel an agent's `home`: home is where the agent reports work and asks you to approve things, and everyone in that channel would read it.
+
 There's one exception. A `whatsappagent` channel only ever hears from the person who created the agent, because WhatsApp refuses everyone else. So its sender is always treated as the owner, even with `allow_from: "*"`. Its schedules run as the owner's too, and the audit never counts it as an open channel.
 
 ## Outside content taints a turn
