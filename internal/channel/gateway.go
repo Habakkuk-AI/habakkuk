@@ -171,6 +171,10 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 		}
 		return
 	}
+	if m.Direct && ch.GuestDMsClosed() && !g.owner(ctx, ch, m) {
+		g.refuseGuestDM(m, to)
+		return
+	}
 	if !m.Direct && (ch.Groups == "off" || (ch.Groups == "mention" && !m.Mentioned)) {
 		return
 	}
@@ -395,6 +399,19 @@ func (g *Gateway) offerPairing(ctx context.Context, m Message, to Address) {
 	}
 	g.Log.Info("pairing code issued", "channel", m.Account, "sender", sender, "name", m.SenderName)
 	g.reply(to, g.t(to, "pair.offer", code))
+}
+
+// refuseGuestDM answers a guest's direct message on an account with
+// guest_dms: off, at most once every ten minutes per sender. Nothing of the
+// message reaches an agent, a transcript or the owner.
+func (g *Gateway) refuseGuestDM(m Message, to Address) {
+	key := "dm|" + m.Account + "|" + m.Sender
+	if last, ok := g.throttle.Load(key); ok && g.now().Sub(last.(time.Time)) < 10*time.Minute {
+		return
+	}
+	g.throttle.Store(key, g.now())
+	g.Log.Info("guest direct message turned away", "channel", m.Account, "sender", m.Sender)
+	g.reply(to, g.t(to, "guest.dm_closed"))
 }
 
 // conversation returns the session bound to a conversation, starting a new

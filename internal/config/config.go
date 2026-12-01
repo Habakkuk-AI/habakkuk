@@ -213,6 +213,12 @@ type Channel struct {
 	// it; home asks the owner in the agent's home chat, which names who
 	// asked, and does it only on the owner's yes.
 	GuestApprovals string `yaml:"guest_approvals"`
+	// GuestDMs is whether guests may write to the agent one to one: on
+	// (default) lets them; off keeps them to group chats, so only the
+	// owner and senders listed or paired get a direct conversation. A
+	// guest's direct message is answered once with a short note and goes
+	// no further.
+	GuestDMs string `yaml:"guest_dms"`
 	// Stream shows the reply while it is being written, in one message
 	// edited as the text arrives, where the platform can edit messages
 	// (default true). Can be changed while serve runs, like progress.
@@ -609,6 +615,15 @@ func (c *Config) validateChannel(name string, ch *Channel) []error {
 		}
 	default:
 		bad("guest_approvals %q must be deny or home", ch.GuestApprovals)
+	}
+	switch ch.GuestDMs {
+	case "", GuestDMsOn:
+	case GuestDMsOff:
+		if !ch.OpenToAll() {
+			bad("guest_dms: off needs allow_from \"*\": without it the account has no guests")
+		}
+	default:
+		bad("guest_dms %q must be on or off", ch.GuestDMs)
 	}
 	if ch.SessionIdle < 0 {
 		bad("session_idle must not be negative")

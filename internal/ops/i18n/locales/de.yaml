@@ -4,6 +4,7 @@
 # Gateway: messages, pairing, built-in commands
 turn.queue_failed: "Entschuldigung, ich konnte diese Nachricht nicht annehmen. Bitte sende sie noch einmal."
 pair.offer: "Hallo! Ich kenne dich noch nicht. Um Zugang zu bekommen, bitte meinen Besitzer, Folgendes auszuführen:\n\n`hk pair %s`\n\nDer Code gilt eine Stunde lang."
+guest.dm_closed: "Ich antworte nur in den gemeinsamen Kanälen, nicht in Direktnachrichten. Bitte frag mich dort."
 help.header: "Befehle:"
 help.new: "ein neues Gespräch beginnen"
 help.stop: "anhalten, woran ich gerade arbeite"

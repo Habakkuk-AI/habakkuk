@@ -5,6 +5,7 @@
 # Gateway: messages, pairing, built-in commands
 turn.queue_failed: "抱歉，我没能接收这条消息。请再发一次。"
 pair.offer: "你好！我还不认识你。如需获得访问权限，请让我的主人运行：\n\n`hk pair %s`\n\n此代码一小时内有效。"
+guest.dm_closed: "我只在共享频道里回复，不回复私信。请在频道里问我。"
 help.header: "命令："
 help.new: "开始新的对话"
 help.stop: "停止我正在做的事"

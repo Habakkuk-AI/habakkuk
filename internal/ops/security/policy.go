@@ -21,6 +21,9 @@ type AgentPolicy struct {
 	// GuestAsk are the open channels whose guests' risky requests ask the
 	// owner in the agent's home chat (guest_approvals: home).
 	GuestAsk []string
+	// GuestDMsOff are the open channels where guests are heard in groups
+	// only (guest_dms: off).
+	GuestDMsOff []string
 	Home     string // the agent's home chat
 	Webhooks       []string
 	// Allowed are the capabilities the owner's channel turns use without
@@ -47,6 +50,9 @@ func Policies(c *config.Config) []AgentPolicy {
 				p.Open = append(p.Open, ch)
 				if c.Channels[ch].GuestsAskHome() && a.Home != "" {
 					p.GuestAsk = append(p.GuestAsk, ch)
+				}
+				if c.Channels[ch].GuestDMsClosed() {
+					p.GuestDMsOff = append(p.GuestDMsOff, ch)
 				}
 			}
 		}
@@ -98,6 +104,9 @@ func (p AgentPolicy) Lines() []string {
 		out = append(out, fmt.Sprintf("  guests (%s): %s denied", guests, strings.Join(config.SecurityCapabilities, ", ")))
 		if len(p.GuestAsk) > 0 {
 			out = append(out, fmt.Sprintf("    except on %s (guest_approvals: home): each such call asks the owner in %s", strings.Join(p.GuestAsk, ", "), p.Home))
+		}
+		if len(p.GuestDMsOff) > 0 {
+			out = append(out, fmt.Sprintf("    on %s (guest_dms: off): guests are heard in groups only, never one to one", strings.Join(p.GuestDMsOff, ", ")))
 		}
 	}
 	if len(p.Webhooks) > 0 {
