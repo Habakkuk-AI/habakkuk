@@ -49,6 +49,20 @@ channels:
 
 Read what they wrote before you say yes. The guest chose the words, so treat it as you'd treat a request from anyone else on your team.
 
+### Keeping guests out of direct messages
+
+On a team workspace you may want the agent in the shared channels for everyone, but one to one only for you. Set `guest_dms: off` on the channel:
+
+```yaml
+channels:
+  team-slack:
+    type: slack
+    allow_from: ["U0123OWNER", "*"]
+    guest_dms: off               # on (default) | off
+```
+
+A guest who writes to the agent directly gets one short note saying it answers only in the shared channels, at most once every ten minutes, and the message goes no further: no agent sees it and it isn't kept. In groups guests are heard as before. You, and anyone listed by id in `allow_from` or paired, can still write one to one. It needs `allow_from: ["*"]`. `hk security` lists the channels set this way.
+
 Only allowed senders can answer approvals and clarifying questions. A `whatsappagent` channel only ever hears from the person who created the agent, so Habakkuk always treats its sender as the owner.
 
 ## Groups

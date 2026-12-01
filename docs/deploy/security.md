@@ -58,6 +58,7 @@ channels:
       T012345/D0YOURDM: main       # only your own DM reaches your agent
     allow_from: ["U_YOU", "*"]
     guest_approvals: home
+    guest_dms: off                 # colleagues talk to it in channels, not one to one
 ```
 
 Never make a shared channel an agent's `home`: home is where the agent reports work and asks you to approve things, and everyone in that channel would read it.

@@ -6,6 +6,7 @@
 # Gateway: messages, pairing, built-in commands
 turn.queue_failed: "Má bínú, mi ò lè gba ọ̀rọ̀ yẹn. Jọ̀wọ́ fi ránṣẹ́ lẹ́ẹ̀kan sí i."
 pair.offer: "Ẹ n lẹ́ o! N kò tíì mọ̀ yín. Láti rí àyè, ẹ sọ fún ẹni tó ni mí pé kó ṣe èyí:\n\n`hk pair %s`\n\nKóòdù náà wúlò fún wákàtí kan."
+guest.dm_closed: "Inú àwọn ikanni tí gbogbo wa jọ ń lò nìkan ni mo ti ń dáhùn, kì í ṣe ní ọ̀rọ̀ àdáni. Ẹ jọ̀ọ́, ẹ bi mí níbẹ̀."
 help.header: "Àwọn àṣẹ:"
 help.new: "bẹ̀rẹ̀ ìjíròrò tuntun"
 help.stop: "dá ohun tí mò ń ṣe dúró"

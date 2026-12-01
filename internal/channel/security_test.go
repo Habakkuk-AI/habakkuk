@@ -168,3 +168,46 @@ func TestWhatsAppAgentSenderIsOwner(t *testing.T) {
 		t.Fatalf("whatsappagent sender: trust %q, want owner", got)
 	}
 }
+
+// With guest_dms: off a guest is heard in groups only: a direct message
+// gets one short note and reaches no agent, while the owner's still does.
+func TestGuestDMsOff(t *testing.T) {
+	r := newRig(t, &config.Channel{AllowFrom: []string{"7", "*"}, GuestDMs: config.GuestDMsOff})
+	ctx := context.Background()
+	notes := func() int {
+		n := 0
+		for _, s := range r.a.texts() {
+			if strings.Contains(s, "not in direct messages") {
+				n++
+			}
+		}
+		return n
+	}
+	guest := dm("g1", "what are this week's leads?")
+	guest.Sender = "9"
+	r.g.Handle(ctx, guest)
+	waitFor(t, "the note to the guest", func() bool { return notes() == 1 })
+	again := guest
+	again.ID = "g2"
+	r.g.Handle(ctx, again)
+
+	group := guest
+	group.ID, group.Conversation, group.Direct, group.Mentioned = "g3", "200", false, true
+	r.g.Handle(ctx, group)
+	if got := originTrust(t, r, group); got != TrustGuest {
+		t.Fatalf("guest in a group: trust %q, want guest", got)
+	}
+	owner := dm("o1", "hello")
+	r.g.Handle(ctx, owner)
+	if got := originTrust(t, r, owner); got != TrustOwner {
+		t.Fatalf("owner's direct message: trust %q, want owner", got)
+	}
+	for _, m := range []Message{guest, again} {
+		if j, err := r.q.Get(ctx, TurnID(m)); err == nil && j != nil {
+			t.Fatalf("a guest's direct message %s reached an agent", m.ID)
+		}
+	}
+	if n := notes(); n != 1 {
+		t.Fatalf("the guest got %d notes, want 1 in ten minutes", n)
+	}
+}

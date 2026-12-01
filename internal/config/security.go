@@ -272,6 +272,18 @@ const (
 	GuestApprovalsHome = "home" // it asks the owner in the agent's home chat
 )
 
+// Values of a channel's guest_dms.
+const (
+	GuestDMsOn  = "on"  // guests may write one to one (default)
+	GuestDMsOff = "off" // guests are heard only in group chats
+)
+
+// GuestDMsClosed reports whether a guest's direct message on the account
+// is turned away.
+func (ch *Channel) GuestDMsClosed() bool {
+	return ch.OpenToAll() && ch.GuestDMs == GuestDMsOff
+}
+
 // GuestsAskHome reports whether a guest's risky request on the account
 // asks the owner in the agent's home chat instead of being refused.
 func (ch *Channel) GuestsAskHome() bool {
