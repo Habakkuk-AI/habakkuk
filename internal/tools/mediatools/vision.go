@@ -126,7 +126,11 @@ func attachImage(ctx context.Context, env *tools.Env, name, mediaType string, da
 
 // view_image
 
-type viewImageTool struct{ client *http.Client }
+// viewImageTool fetches URLs with guarded, which reaches public addresses
+// only, unless the owner set tools.allow_private_urls: the URL comes from
+// the model, so without the guard a chat could point it at loopback
+// services or cloud metadata and read the start of an error body.
+type viewImageTool struct{ client, guarded *http.Client }
 
 // Risk is read: a local image is a read. A URL is a network call, which
 // the tool itself refuses in read-only mode and asks about in ask mode.
@@ -159,11 +163,18 @@ func (t viewImageTool) Run(ctx context.Context, env *tools.Env, input json.RawMe
 		if err := allowNetwork(ctx, env, "view_image", "fetch the image at "+src); err != nil {
 			return "", err
 		}
+		client := t.client
+		if !env.AllowPrivateURLs && t.guarded != nil {
+			if err := tools.CheckURL(src); err != nil {
+				return "", err
+			}
+			client = t.guarded
+		}
 		req, err := http.NewRequest(http.MethodGet, src, nil)
 		if err != nil {
 			return "", err
 		}
-		if data, err = doRaw(ctx, t.client, req, maxImageInput); err != nil {
+		if data, err = doRaw(ctx, client, req, maxImageInput); err != nil {
 			return "", fmt.Errorf("fetch %s: %w", src, err)
 		}
 		name = media.SafeName(path.Base(strings.SplitN(src, "?", 2)[0]))

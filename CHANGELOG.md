@@ -15,6 +15,7 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 ### Security
 
 - **Guests read only inside the workspace.** A sender let in by `allow_from: ["*"]` was refused commands and writes, but could still ask the agent to open any file the machine could read, including the owner's folders and the home's `.env`, and get the contents in the chat. A guest's `read_file`, `list_dir`, `search_files`, `read_document`, `view_image` and `send_file` now refuse a path outside the agent's workspace, links followed, and `process_list`, `process_output` and `process_wait` are closed to guests. The owner reads as before. Memory and past sessions are still per agent, so give people you share a channel with their own agent. See [Strangers never get them](docs/deploy/security.md#strangers-never-get-them).
+- **`view_image` reaches public addresses only.** `web_fetch` already refused loopback, private, link-local and cloud metadata addresses, but `view_image` fetched any URL it was given, and a refused or failed fetch showed the start of the reply. A chat could point it at a service on the machine or the cloud metadata endpoint. It now uses the same guard, and `tools.allow_private_urls` lifts it for both.
 
 ## [0.3.0] - 2026-11-16
 

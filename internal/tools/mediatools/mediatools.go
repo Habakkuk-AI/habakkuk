@@ -65,7 +65,7 @@ func New(cfg *config.Config, secret func(string) string) *Kit {
 // image_generate and video_generate when configured, and web_search to
 // SearchToolset.
 func (k *Kit) Register(r *tools.Registry) {
-	r.Register("core", viewImageTool{client: newClient(time.Minute)})
+	r.Register("core", viewImageTool{client: newClient(time.Minute), guarded: tools.GuardedClient(time.Minute)})
 	r.Register("core", readDocumentTool{})
 	if k.Images != nil {
 		r.Register("core", imageGenerateTool{gen: k.Images})

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/habakkuk-ai/habakkuk/internal/tools"
 )
@@ -110,5 +111,34 @@ func TestViewImageNeedsMediaSink(t *testing.T) {
 	_, err := viewImageTool{}.Run(context.Background(), env, []byte(`{"path":"a.png"}`))
 	if err == nil || !strings.Contains(err.Error(), "cannot show images") {
 		t.Fatalf("err: %v", err)
+	}
+}
+
+// A URL from the model reaches public addresses only, unless the owner
+// allowed private ones, and a refused fetch shows nothing of the reply.
+func TestViewImageRefusesPrivateURLs(t *testing.T) {
+	data := pngBytes(t, 5, 5)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/cat.png" {
+			w.Write(data)
+			return
+		}
+		http.Error(w, "TOKEN=hunter2", http.StatusForbidden)
+	}))
+	defer srv.Close()
+	tool := viewImageTool{client: srv.Client(), guarded: tools.GuardedClient(5 * time.Second)}
+	env := testEnv(t)
+	for _, u := range []string{srv.URL + "/cat.png", srv.URL + "/secret", "http://169.254.169.254/latest/meta-data/"} {
+		res, media := run(t, env, tool, `{"path":"`+u+`"}`)
+		if !res.IsError || len(media) != 0 {
+			t.Fatalf("%s: a private address was fetched: %s", u, res.Text)
+		}
+		if strings.Contains(res.Text, "hunter2") {
+			t.Fatalf("%s: the reply reached the model: %s", u, res.Text)
+		}
+	}
+	env.AllowPrivateURLs = true
+	if res, media := run(t, env, tool, `{"path":"`+srv.URL+`/cat.png"}`); res.IsError || len(media) != 1 {
+		t.Fatalf("allow_private_urls: %s", res.Text)
 	}
 }
