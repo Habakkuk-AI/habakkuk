@@ -168,7 +168,10 @@ func (t viewImageTool) Run(ctx context.Context, env *tools.Env, input json.RawMe
 		}
 		name = media.SafeName(path.Base(strings.SplitN(src, "?", 2)[0]))
 	} else {
-		p := env.Resolve(src)
+		p, err := env.ReadPath(src)
+		if err != nil {
+			return "", err
+		}
 		info, err := os.Stat(p)
 		if err != nil {
 			return "", err

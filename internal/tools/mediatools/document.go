@@ -54,7 +54,10 @@ func (readDocumentTool) Run(ctx context.Context, env *tools.Env, input json.RawM
 	if strings.TrimSpace(in.Path) == "" {
 		return "", errors.New("path is required")
 	}
-	p := env.Resolve(in.Path)
+	p, err := env.ReadPath(in.Path)
+	if err != nil {
+		return "", err
+	}
 	info, err := os.Stat(p)
 	if err != nil {
 		return "", err

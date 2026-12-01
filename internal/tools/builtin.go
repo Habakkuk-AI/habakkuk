@@ -71,15 +71,19 @@ func (readFile) Run(ctx context.Context, env *Env, input json.RawMessage) (strin
 	if err != nil {
 		return "", err
 	}
+	path, err := env.ReadPath(in.Path)
+	if err != nil {
+		return "", err
+	}
 	var src io.Reader
 	if env.Files != nil {
-		text, err := env.Files.ReadTextFile(ctx, env.Resolve(in.Path))
+		text, err := env.Files.ReadTextFile(ctx, path)
 		if err != nil {
 			return "", err
 		}
 		src = strings.NewReader(text)
 	} else {
-		f, err := os.Open(env.Resolve(in.Path))
+		f, err := os.Open(path)
 		if err != nil {
 			return "", err
 		}
@@ -263,7 +267,11 @@ func (listDir) Run(ctx context.Context, env *Env, input json.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
-	entries, err := os.ReadDir(env.Resolve(in.Path))
+	dir, err := env.ReadPath(in.Path)
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err
 	}

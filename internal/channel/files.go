@@ -157,7 +157,11 @@ func (g *Gateway) origin(ctx context.Context, sessionID string) (Address, bool) 
 // send it. Workspace files always; others in full mode, in ask mode (the
 // user approved the call), or in workspace mode after asking the user.
 func sendable(ctx context.Context, env *tools.Env, p string) (string, error) {
-	path, err := filepath.EvalSymlinks(env.Resolve(p))
+	read, err := env.ReadPath(p) // a guest sends only workspace files
+	if err != nil {
+		return "", err
+	}
+	path, err := filepath.EvalSymlinks(read)
 	if err != nil {
 		return "", err
 	}

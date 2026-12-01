@@ -65,6 +65,9 @@ func (processList) Spec() llm.ToolSpec {
 }
 
 func (processList) Run(ctx context.Context, env *Env, input json.RawMessage) (string, error) {
+	if err := guestProcesses(env); err != nil {
+		return "", err
+	}
 	ps, err := procsOf(env)
 	if err != nil {
 		return "", err
@@ -99,6 +102,9 @@ func (processOutput) Spec() llm.ToolSpec {
 }
 
 func (processOutput) Run(ctx context.Context, env *Env, input json.RawMessage) (string, error) {
+	if err := guestProcesses(env); err != nil {
+		return "", err
+	}
 	in, err := decode[struct {
 		ID       string `json:"id"`
 		Since    int64  `json:"since"`
@@ -156,6 +162,9 @@ func (processWait) Spec() llm.ToolSpec {
 }
 
 func (processWait) Run(ctx context.Context, env *Env, input json.RawMessage) (string, error) {
+	if err := guestProcesses(env); err != nil {
+		return "", err
+	}
 	in, err := decode[struct {
 		ID             string `json:"id"`
 		TimeoutSeconds int    `json:"timeout_seconds"`

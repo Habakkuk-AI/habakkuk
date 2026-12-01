@@ -76,7 +76,10 @@ func (s searchFiles) Run(ctx context.Context, env *Env, input json.RawMessage) (
 	if in.MaxResults > 0 {
 		limit = min(in.MaxResults, 2000)
 	}
-	root := env.Resolve(in.Path)
+	root, err := env.ReadPath(in.Path)
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(root); err != nil {
 		return "", err
 	}
