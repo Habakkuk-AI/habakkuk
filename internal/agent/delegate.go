@@ -47,6 +47,24 @@ func (r *Runner) RegisterDelegate(reg *tools.Registry) {
 type delegateTool struct{ r *Runner }
 
 func (delegateTool) Risk() tools.Risk { return tools.RiskNetwork }
+
+// Capability makes a hand-off to another agent tools.CapDelegate, so a
+// guest cannot reach an agent with more toolsets, another workspace or
+// other memory than the one the owner opened to them. A copy of the same
+// agent gets nothing it does not already have. Input that does not decode
+// counts as a hand-off.
+func (delegateTool) Capability(_ context.Context, env *tools.Env, input json.RawMessage) tools.Capability {
+	var in struct {
+		Agent string `json:"agent"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return tools.CapDelegate
+	}
+	if in.Agent == "" || in.Agent == env.Agent {
+		return ""
+	}
+	return tools.CapDelegate
+}
 func (t delegateTool) Spec() llm.ToolSpec {
 	return llm.ToolSpec{
 		Name: delegateName,

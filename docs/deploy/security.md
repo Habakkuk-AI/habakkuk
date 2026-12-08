@@ -42,6 +42,8 @@ You can let a guest's request reach you instead. With `guest_approvals: home` on
 
 A guest also reads only inside the agent's workspace. `read_file`, `list_dir`, `search_files`, `read_document`, `view_image` and `send_file` refuse a path outside it, links followed, and background processes are closed to guests. The owner's turns read anywhere, as before.
 
+A guest can't hand work to another agent either. Another agent may have more toolsets, its own workspace and its own memory, so `delegate` with `agent` set to a different agent is refused in a guest's turn, or asks you with `guest_approvals: home`. A copy of the same agent gets nothing more, so that isn't held. When you approve, the other agent still runs the task as the guest's turn: its own risky calls are refused or ask you, and it reads only inside its workspace. Your own requests in the same chat hand off without asking, so an agent you keep read-only for your team can pass your requests to your main agent.
+
 That still leaves what the agent knows: its memory, its past sessions and whatever its workspace holds. Those are kept per agent, not per sender. So when you share a channel with colleagues, don't route it to the agent that works for you. Give them their own agent, with a workspace that holds only what they may see and its own memory, and route their channels and DMs to it:
 
 ```yaml
