@@ -24,7 +24,7 @@ func TestHeldAgentQueuesNoSlots(t *testing.T) {
 		t.Fatalf("held: started %d, %v", n, err)
 	}
 	got, _ := r.st.Get(ctx, soon.ID)
-	if got.NextRun.Hour() != 9 || got.NextRun.Day() != 9 || got.LastStatus != "" {
+	if !got.NextRun.Equal(soon.NextRun) || got.LastStatus != "" {
 		t.Fatalf("the slot moved while held: next %v, status %q", got.NextRun, got.LastStatus)
 	}
 
