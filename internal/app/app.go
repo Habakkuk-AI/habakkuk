@@ -48,6 +48,7 @@ import (
 	"github.com/habakkuk-ai/habakkuk/internal/ops/logs"
 	"github.com/habakkuk-ai/habakkuk/internal/ops/secrets"
 	"github.com/habakkuk-ai/habakkuk/internal/protocols/mcp"
+	"github.com/habakkuk-ai/habakkuk/internal/protocols/mcp/connect"
 	"github.com/habakkuk-ai/habakkuk/internal/tools"
 	"github.com/habakkuk-ai/habakkuk/internal/tools/browser"
 	"github.com/habakkuk-ai/habakkuk/internal/tools/media"
@@ -90,8 +91,16 @@ type App struct {
 	Pricer         *usage.Pricer   // prices usage for hk usage and /usage
 	Budget         *budget.Tracker // spending limits, checked before every model call
 	Auth           *auth.Store     // subscription logins (auth.json)
-	Telemetry      *Telemetry      // metrics and trace export
-	Log            *slog.Logger
+	// People keeps people's own logins to MCP servers with accounts:
+	// person (mcp-people.json), and Connect runs their sign-ins
+	// (connections.go).
+	People  *auth.PeopleStore
+	Connect *connect.Service
+	// signInSent: agent, server and person -> when their last sign-in link
+	// went out (connections.go).
+	signInSent sync.Map
+	Telemetry  *Telemetry // metrics and trace export
+	Log        *slog.Logger
 	// Meetings attends video calls (meeting.go).
 	Meetings *meeting.Manager
 	// Consolidate reviews idle sessions into memory; nil unless memory.review.
@@ -271,6 +280,7 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 	a.openBoard()
 	a.openMCPHTTP()
 	a.openIntegrations()
+	a.openConnections(home)
 	if err := a.openWork(home); err != nil {
 		a.Close()
 		return nil, err

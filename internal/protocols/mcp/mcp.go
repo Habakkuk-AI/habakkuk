@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -50,6 +51,17 @@ type Manager struct {
 	// Tokens supplies OAuth tokens to servers with auth: oauth; set it
 	// before Start.
 	Tokens Tokens
+	// People, Caller and SignIn serve servers with accounts: person
+	// (person.go): People holds each person's own tokens, Caller says who
+	// a call is for, and SignIn sends a person who has not connected a
+	// sign-in link privately. Set them before the first call.
+	People PersonTokens
+	Caller func(ctx context.Context, env *tools.Env) Caller
+	SignIn func(ctx context.Context, env *tools.Env, server string, c Caller) string
+	// PersonIdle is how long a person's session stays open unused
+	// (default 10 minutes).
+	PersonIdle time.Duration
+	reaper     sync.Once
 
 	reg     *tools.Registry
 	secret  func(string) string
@@ -77,7 +89,8 @@ func New(cfgs map[string]*config.MCPServer, reg *tools.Registry, secret func(str
 	m := &Manager{StartTimeout: 20 * time.Second, reg: reg, secret: secret, log: log, servers: map[string]*server{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	for name, c := range cfgs {
-		s := &server{m: m, name: name, cfg: c, risk: parseRisk(c.Risk), names: map[string]string{}, first: make(chan struct{})}
+		s := &server{m: m, name: name, cfg: c, risk: parseRisk(c.Risk), names: map[string]string{}, first: make(chan struct{}),
+			people: map[string]*personConn{}}
 		s.approve = sliceSet(c.Approve)
 		if len(c.Allow) > 0 {
 			s.allow = sliceSet(c.Allow)
@@ -167,6 +180,10 @@ func (m *Manager) Close() {
 		s.conn = nil
 		s.mu.Unlock()
 		if c != nil {
+			wg.Add(1)
+			go func() { defer wg.Done(); c.close() }()
+		}
+		for _, c := range s.closePeople(func(*personConn) bool { return true }) {
 			wg.Add(1)
 			go func() { defer wg.Done(); c.close() }()
 		}
@@ -268,6 +285,11 @@ type server struct {
 	failures   int
 	nextTry    time.Time
 	closed     bool
+
+	// people are the sessions of persons who use their own account
+	// (accounts: person), by agent and person key (person.go).
+	pmu    sync.Mutex
+	people map[string]*personConn
 }
 
 // conn is one live session; cmd is set for stdio servers.
@@ -425,6 +447,12 @@ func (s *server) drop(c *conn, err error) {
 }
 
 func (s *server) dial(ctx context.Context) (*conn, []*sdk.Tool, error) {
+	return s.dialAs(ctx, nil)
+}
+
+// dialAs connects with h signing the requests in; nil uses the server's
+// own login (auth: oauth) or none.
+func (s *server) dialAs(ctx context.Context, h sdkauth.OAuthHandler) (*conn, []*sdk.Tool, error) {
 	c := &conn{}
 	var t sdk.Transport
 	var err error
@@ -434,7 +462,7 @@ func (s *server) dial(ctx context.Context) (*conn, []*sdk.Tool, error) {
 	case s.cfg.Command != "":
 		t, c.cmd, c.stderr, err = s.stdio()
 	default:
-		t, err = s.http()
+		t, err = s.http(h)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -523,7 +551,7 @@ func (s *server) stdio() (sdk.Transport, *exec.Cmd, *tailBuffer, error) {
 	return &sdk.CommandTransport{Command: cmd, TerminateDuration: terminateTimeout}, cmd, stderr, nil
 }
 
-func (s *server) http() (sdk.Transport, error) {
+func (s *server) http(oauth sdkauth.OAuthHandler) (sdk.Transport, error) {
 	h := http.Header{}
 	var missing []string
 	for _, k := range slices.Sorted(maps.Keys(s.cfg.Headers)) {
@@ -541,7 +569,10 @@ func (s *server) http() (sdk.Transport, error) {
 		HTTPClient:           &http.Client{Transport: &headerTransport{base: http.DefaultTransport, header: h}},
 		DisableStandaloneSSE: true, // Habakkuk only needs replies to its own requests
 	}
-	if s.oauth != nil {
+	switch {
+	case oauth != nil:
+		t.OAuthHandler = oauth
+	case s.oauth != nil:
 		t.OAuthHandler = s.oauth
 	}
 	return t, nil
@@ -651,6 +682,12 @@ func (s *server) call(ctx context.Context, name string, input json.RawMessage) (
 		}
 		return "", fmt.Errorf("MCP server %s is unavailable: %v", s.name, err)
 	}
+	return s.callOn(ctx, c, name, input, func(err error) { s.drop(c, err) })
+}
+
+// callOn runs one tool on a session; drop forgets the session after a
+// transport failure. ctx carries the call's timeout.
+func (s *server) callOn(ctx context.Context, c *conn, name string, input json.RawMessage, drop func(error)) (string, error) {
 	res, err := c.cs.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: json.RawMessage(input)})
 	if err != nil {
 		var werr *jsonrpc.Error
@@ -662,7 +699,7 @@ func (s *server) call(ctx context.Context, name string, input json.RawMessage) (
 		case errors.As(err, &werr):
 			return "", fmt.Errorf("MCP server %s: %w", s.name, err)
 		}
-		s.drop(c, err)
+		drop(err)
 		return "", fmt.Errorf("MCP server %s connection failed during the call (%v); the call may or may not have run, so check before retrying. It reconnects on the next call", s.name, err)
 	}
 	text := formatResult(res)

@@ -90,3 +90,47 @@ mcp_servers:
 		}
 	}
 }
+
+func TestMCPAccountsValidation(t *testing.T) {
+	cfg, err := Parse(withHTTP(`mcp_servers:
+  linear:
+    url: https://mcp.linear.app/mcp
+    auth: oauth
+    accounts: person
+    guests: true
+  shared:
+    url: https://mcp.example.com/mcp
+    auth: oauth
+    accounts: agent`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.MCP["linear"].PerPerson() || cfg.MCP["shared"].PerPerson() || !cfg.MCP["linear"].Guests {
+		t.Fatalf("accounts %+v %+v", cfg.MCP["linear"], cfg.MCP["shared"])
+	}
+	_, err = Parse(withHTTP(`mcp_servers:
+  local:
+    command: x
+    accounts: person
+  nooauth:
+    url: https://x.example.com/mcp
+    accounts: person
+  guestsonly:
+    url: https://y.example.com/mcp
+    auth: oauth
+    guests: true
+  odd:
+    url: https://z.example.com/mcp
+    auth: oauth
+    accounts: everyone`))
+	if err == nil {
+		t.Fatal("bad accounts accepted")
+	}
+	for _, want := range []string{"mcp server local: accounts: person needs a url server with auth: oauth",
+		"mcp server nooauth: accounts: person needs a url server with auth: oauth",
+		"mcp server guestsonly: guests applies to accounts: person only", `accounts "everyone" must be agent or person`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%v", want, err)
+		}
+	}
+}

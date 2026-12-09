@@ -489,3 +489,13 @@ func stripTags(s string) string {
 	s = htmlTag.ReplaceAllString(s, "")
 	return strings.NewReplacer("&lt;", "<", "&gt;", ">", "&quot;", `"`, "&amp;", "&").Replace(s)
 }
+
+// OpenDirect is the private chat with the sender of from, whose id is the
+// user's own. It works once they have started a chat with the bot; until
+// then the send fails.
+func (a *Adapter) OpenDirect(_ context.Context, from channel.Address) (channel.Address, error) {
+	if _, err := strconv.ParseInt(from.Sender, 10, 64); err != nil || strings.HasPrefix(from.Sender, "-") {
+		return channel.Address{}, fmt.Errorf("telegram: %q is not a user id", from.Sender)
+	}
+	return channel.Address{Account: from.Account, Conversation: from.Sender}, nil
+}

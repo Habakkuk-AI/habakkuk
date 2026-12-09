@@ -323,3 +323,29 @@ channels:
 		t.Fatalf("policy lacks the guest_approvals line:\n%s", text)
 	}
 }
+
+// Servers that use each person's own account are listed; one open to
+// guests on an agent strangers reach is flagged.
+func TestPersonAccountsAudit(t *testing.T) {
+	cfg := parse(t, `agents:
+  habakkuk: {model: anthropic/claude-opus-5-5, toolsets: [core, "mcp:linear", "mcp:notes"]}
+  quiet: {model: anthropic/claude-opus-5-5, toolsets: [core, "mcp:docs"]}
+channels:
+  team: {type: slack, app_token_env: A, bot_tokens_env: [B], allow_from: ["U1", "*"], agent: habakkuk}
+mcp_servers:
+  linear: {url: https://mcp.linear.app/mcp, auth: oauth, accounts: person, guests: true}
+  notes: {url: https://notes.example.com/mcp, auth: oauth, accounts: person}
+  docs: {url: https://docs.example.com/mcp, auth: oauth, accounts: person, guests: true}
+`)
+	fs := Audit(Options{Home: t.TempDir(), Config: cfg, Secret: func(string) string { return "" }, Disk: plenty})
+	if f := find(fs, "mcp", "MCP server linear lets guests act with their own account"); f == nil || f.Severity != Medium ||
+		!strings.Contains(f.Message, "habakkuk (through channel team)") {
+		t.Errorf("linear: %+v", f)
+	}
+	if f := find(fs, "mcp", "MCP server notes uses each person's own account"); f == nil || f.Severity != Info {
+		t.Errorf("notes: %+v", f)
+	}
+	if f := find(fs, "mcp", "MCP server docs uses each person's own account (accounts: person) and is open to guests"); f == nil || f.Severity != Info {
+		t.Errorf("docs: %+v", f)
+	}
+}

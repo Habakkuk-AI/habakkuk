@@ -272,7 +272,19 @@ type MCPServer struct {
 	ClientSecretEnv string   `yaml:"client_secret_env"` // oauth: variable holding that client's secret, if it has one
 	Scopes          []string `yaml:"scopes"`            // oauth: scopes to request (default: what the server asks for)
 	CallbackPort    int      `yaml:"callback_port"`     // oauth: fixed loopback port for the sign-in redirect (default: any free port)
+	// Accounts says whose login a call uses: "agent" (the default) uses the
+	// one login from hk mcp login for everyone; "person" uses the login of
+	// the person behind the turn (url servers with auth: oauth only).
+	Accounts string `yaml:"accounts"`
+	// Guests lets guests (senders let in by allow_from "*") use the server
+	// with their own login; accounts: person only. Off, guests cannot use
+	// it at all.
+	Guests bool `yaml:"guests"`
 }
+
+// PerPerson reports whether each person signs in to the server with their
+// own account (accounts: person).
+func (m *MCPServer) PerPerson() bool { return m != nil && m.Accounts == "person" }
 
 type Workers struct {
 	Concurrency int           `yaml:"concurrency"`

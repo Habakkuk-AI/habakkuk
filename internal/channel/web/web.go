@@ -76,6 +76,12 @@ type Server struct {
 	// Push sends Web Push notifications to devices that turned them on in
 	// the dashboard (push.go); nil is off.
 	Push *webpush.Service
+	// OAuth serves GET /oauth/callback, where people's own sign-ins to MCP
+	// servers come back (package connect); nil is off. A browser arrives
+	// there from the authorization server's site, so it skips the API
+	// token, the loopback rule and the cross-site check: the state it
+	// carries is what authenticates it.
+	OAuth http.Handler
 
 	mu        sync.Mutex
 	inbox     channel.Inbox // set while the supervisor runs the adapter
@@ -190,12 +196,15 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.endpoints) == 0 && !s.hasNodes() {
+	if len(s.endpoints) == 0 && !s.hasNodes() && s.OAuth == nil {
 		return s.guard(mux)
 	}
 	root := http.NewServeMux()
 	root.Handle("/", s.guard(mux))
 	s.nodePublicRoutes(root)
+	if s.OAuth != nil {
+		root.Handle("/oauth/callback", s.OAuth)
+	}
 	for name, h := range s.endpoints {
 		prefix := "/channels/" + name
 		h = http.StripPrefix(prefix, endpointHeaders(h))
