@@ -109,10 +109,13 @@ Usage:
   hk sessions archive|unarchive|rm [-y] ID...
                                     hide, restore or delete sessions; sessions archived lists them
   hk show SESSION                     print a transcript
-  hk memory [-agent A] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile | log]
+  hk memory [-agent A] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile [-person KEY] | people | log]
+  hk memory shared [search QUERY | show SLUG | add [-tags a,b] TITLE [TEXT] | rm SLUG]
   hk memory history [-agent A] [-file NAME] [-since 7d] | diff ID | restore ID [-after] | pin|unpin NOTE
                                     list, search, read, remove or vouch for an agent's memories;
-                                    print its user profile or the background review log;
+                                    print a profile (the owner's, or a person's), the people it
+                                    keeps profiles of, or the background review log; manage the
+                                    read-only shared notes every agent sees;
                                     list, diff and undo changes to memory, profile, identity
                                     and skills; pin what background jobs must not rewrite
   hk retro [-agent A] [-days N] [-dry-run]

@@ -14,9 +14,10 @@ import (
 )
 
 // memoryCmd lists an agent's memories, newest first, searches them, shows,
-// forgets or vouches for one, and prints the user profile or the review
-// log; its history subcommands (memoryhistory.go) list, diff, restore and
-// pin. It opens only the memory index, not the whole app, so it is safe to
+// forgets or vouches for one, prints a profile, the people the agent keeps
+// profiles of or the review log, and manages the shared notes
+// (memorypeople.go); its history subcommands (memoryhistory.go) list,
+// diff, restore and pin. It opens only the memory index, not the whole app, so it is safe to
 // run beside `hk serve`. Search here is full text only; semantic search
 // needs the embedding provider, which `hk serve` and chats use.
 func memoryCmd(ctx context.Context, home string, args []string) error {
@@ -45,7 +46,8 @@ func memoryCmd(ctx context.Context, home string, args []string) error {
 	ctx = cliActor(ctx)
 
 	rest := fs.Args()
-	usage := errors.New("usage: hk memory [-agent A] [-n N] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile | log]\n" + memoryHistoryUsage)
+	usage := errors.New("usage: hk memory [-agent A] [-n N] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile [-person KEY] | people | log]\n" +
+		memorySharedUsage + "\n" + memoryHistoryUsage)
 	if len(rest) == 0 {
 		list, total, err := mem.Recent(ctx, name, *limit)
 		if err != nil {
@@ -121,15 +123,14 @@ func memoryCmd(ctx context.Context, home string, args []string) error {
 		}
 		fmt.Printf("%s is now %s\n", m.Slug, m.Trust)
 	case "profile":
-		p, err := mem.Profile(name)
-		if err != nil {
-			return err
+		return memoryProfileCmd(mem, name, rest[1:])
+	case "people":
+		if len(rest) != 1 {
+			return usage
 		}
-		if p == "" {
-			fmt.Printf("agent %s has no user profile yet (%s)\n", name, mem.ProfilePath(name))
-			return nil
-		}
-		fmt.Println(p)
+		return memoryPeopleCmd(mem, name)
+	case "shared":
+		return memorySharedCmd(ctx, mem, rest[1:], *limit)
 	case "log":
 		data, err := os.ReadFile(filepath.Join(mem.Dir(name), ".review.log"))
 		if errors.Is(err, os.ErrNotExist) {

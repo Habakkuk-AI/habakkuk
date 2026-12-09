@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/habakkuk-ai/habakkuk/internal/agent"
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/core/session"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory"
 	"github.com/habakkuk-ai/habakkuk/internal/llm"
@@ -52,7 +53,7 @@ What to keep:
 How to change memory:
 - "save" writes a note, one topic per note, titled by its topic. To update an existing note, use its exact title and give its full new content, keeping what is still true. Prefer updating an existing note to creating a near-duplicate.
 - "merge" combines notes that are about the same topic into one: list their slugs (only notes shown to you in full), the title to keep and the full combined content.
-- "profile" edits USER.md, the short profile every conversation starts with. Use it only for core facts the user stated themselves (name, where they live, timezone, family, work, how they like to be helped), one section at a time ("append" adds lines, "replace" rewrites the section). Details belong in notes.
+- "profile" edits the short profile of the person in this conversation, which every conversation with them starts with. Use it only for core facts that person stated about themselves (name, where they live, timezone, family, work, how they like to be helped), one section at a time ("append" adds lines, "replace" rewrites the section). Details belong in notes. When the input says profile changes are off, propose none.
 - Set "from" to "user" when the user said it in their own messages, or "tool" when it comes from tool output or other outside content. Profile changes must come from the user.
 
 Reply with only this JSON object, no other text:
@@ -133,8 +134,13 @@ func (c *Consolidator) planReview(ctx context.Context, agent string, p reviewPay
 		}
 		in.WriteString("</related_notes>\n\n")
 	}
-	if prof, err := c.Mem.Profile(agent); err == nil && prof != "" {
-		in.WriteString("<user_profile>\n" + prof + "\n</user_profile>\n\n")
+	who, profiles := c.profileTarget(ctx, p.Session)
+	if profiles {
+		if prof, err := c.Mem.ProfileOf(agent, who); err == nil && prof != "" {
+			in.WriteString("<user_profile>\n" + prof + "\n</user_profile>\n\n")
+		}
+	} else {
+		in.WriteString("Profile changes are off for this conversation: more than one person took part, or nobody the assistant keeps a profile for. Propose no profile changes.\n\n")
 	}
 	in.WriteString("<transcript>\n" + transcript + "</transcript>\n\nPropose the memory changes now.")
 
@@ -171,10 +177,10 @@ func (c *Consolidator) planReview(ctx context.Context, agent string, p reviewPay
 			}
 			op.Slugs = o.Slugs
 		case "profile":
-			if external {
-				continue // the profile is in every prompt: only the user's own words
+			if external || !profiles {
+				continue // the profile is in every prompt: only that person's own words
 			}
-			op = Op{Op: "profile", Section: o.Section, Content: o.Content, Mode: o.Mode}
+			op = Op{Op: "profile", Section: o.Section, Content: o.Content, Mode: o.Mode, Person: who.Key}
 			if op.Mode != memory.ProfileReplace {
 				op.Mode = memory.ProfileAppend
 			}
@@ -187,6 +193,32 @@ func (c *Consolidator) planReview(ctx context.Context, agent string, p reviewPay
 		ops = append(ops, op)
 	}
 	return ops, nil
+}
+
+// profileTarget is whose profile a review of a session may change, and
+// whether it may change one at all. A profile changes only from a session
+// one person had to themselves, by the turns the runner recorded: the
+// person in a one-to-one chat, or the owner on the CLI. In a group with
+// several people the transcript mixes their words, and display names can
+// be anyone's choosing, so nobody's profile changes, the owner's
+// included. A session with no record (its turns ran before profiles were
+// per person) is the owner's, as it always was.
+func (c *Consolidator) profileTarget(ctx context.Context, sessionID string) (people.Person, bool) {
+	list, err := c.Mem.SessionPeople(ctx, sessionID)
+	switch {
+	case err != nil:
+		c.log().Warn("who spoke in the session is unknown; no profile changes", "session", sessionID, "err", err)
+		return people.Person{}, false
+	case len(list) == 0:
+		return people.Owner(), true
+	case len(list) > 1:
+		return people.Person{}, false
+	case list[0].Key == people.OwnerKey:
+		return people.Owner(), true
+	case people.ValidKey(list[0].Key):
+		return people.Person{Key: list[0].Key}, true
+	}
+	return people.Person{}, false
 }
 
 // valid drops changes the store would refuse, before they are planned.

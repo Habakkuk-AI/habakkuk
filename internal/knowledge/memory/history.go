@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/core/store"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory/history"
 )
@@ -84,6 +85,12 @@ func (s *Store) Pinned(ctx context.Context, agent, slug string) bool {
 // ProfilePinned reports whether background jobs must leave USER.md alone.
 func (s *Store) ProfilePinned(ctx context.Context, agent string) bool {
 	return s.pinned(ctx, agent, history.KindProfile, history.ProfileFile)
+}
+
+// ProfilePinnedOf reports whether background jobs must leave the profile
+// of p alone.
+func (s *Store) ProfilePinnedOf(ctx context.Context, agent string, p people.Person) bool {
+	return s.pinned(ctx, agent, history.KindProfile, people.ProfileName(p))
 }
 
 func (s *Store) pinned(ctx context.Context, agent, kind, name string) bool {

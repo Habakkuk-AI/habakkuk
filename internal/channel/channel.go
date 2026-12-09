@@ -7,6 +7,7 @@ package channel
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -70,6 +71,23 @@ type Address struct {
 	// (listed by id or paired), guest (let in by allow_from "*") or
 	// external (a webhook or trigger payload). Empty is unknown.
 	Trust string `json:"trust,omitempty"`
+	// Sender and SenderName say who sent the message a turn answers (the
+	// platform's user id and display name), in the origin of turns only,
+	// so the turn knows whose profile to use (agent.PersonFrom). A
+	// schedule a guest made in a chat keeps its maker here too.
+	Sender     string `json:"sender,omitempty"`
+	SenderName string `json:"sender_name,omitempty"`
+}
+
+// From returns the address as the origin of a turn that answers m:
+// whether its sender is the owner, and who they are.
+func (a Address) From(m Message, owner bool) Address {
+	a.Trust = TrustGuest
+	if owner {
+		a.Trust = TrustOwner
+	}
+	a.Sender, a.SenderName = m.Sender, strings.TrimSpace(m.SenderName)
+	return a
 }
 
 // Trust levels of a turn's origin (Address.Trust).

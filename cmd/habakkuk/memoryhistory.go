@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/config"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory/history"
@@ -19,8 +20,8 @@ const memoryHistoryUsage = `usage:
   hk memory history [-agent A] [-file NAME] [-since 7d] [-n N]
   hk memory diff ID
   hk memory restore ID [-after]
-  hk memory pin NOTE | skill:NAME | profile [-agent A]
-  hk memory unpin NOTE | skill:NAME | profile [-agent A]
+  hk memory pin NOTE | skill:NAME | profile | profile:KEY [-agent A]
+  hk memory unpin NOTE | skill:NAME | profile | profile:KEY [-agent A]
   hk memory pins [-agent A]`
 
 // cliActor marks changes made from the command line as the user's.
@@ -184,11 +185,18 @@ func memoryHistoryCmd(ctx context.Context, cfg *config.Config, mem *memory.Store
 }
 
 // pinTarget reads what `memory pin` names: a note slug, skill:NAME, or
-// profile (USER.md). Notes and skills must exist.
+// profile (USER.md), or profile:KEY for another person's. Notes, skills
+// and people must exist.
 func pinTarget(ctx context.Context, cfg *config.Config, mem *memory.Store, agentName, arg string) (kind, name string, err error) {
 	switch lower := strings.ToLower(arg); {
 	case lower == "profile" || lower == "user.md":
 		return history.KindProfile, history.ProfileFile, nil
+	case strings.HasPrefix(lower, "profile:"):
+		p, err := mem.FindPerson(agentName, strings.TrimPrefix(lower, "profile:"))
+		if err != nil {
+			return "", "", err
+		}
+		return history.KindProfile, people.ProfileName(p.Person()), nil
 	case strings.HasPrefix(lower, "skill:"):
 		name = strings.TrimPrefix(lower, "skill:")
 		if err := skills.ValidName(name); err != nil {

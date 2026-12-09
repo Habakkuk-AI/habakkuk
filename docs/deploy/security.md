@@ -36,13 +36,15 @@ agents:
 
 ## Strangers never get them
 
-A sender who is let in by `allow_from: ["*"]`, and not by id or `hk pair`, is a **guest**. A guest's turn is refused every risky capability, with or without approval. Guests can't answer your pending approvals, and they can't use `/remember`, `/forget` or `/agent`. A turn with no sender behind it (a schedule) counts as a guest's turn when it runs on an account that's open to everyone.
+A sender who is let in by `allow_from: ["*"]`, and not by id or `hk pair`, is a **guest**. A guest's turn is refused every risky capability, with or without approval. Guests can't answer your pending approvals, and they can't use `/remember`, `/forget` or `/agent`. They can use `/profile` in a one-to-one chat, which shows them their own profile and nobody else's. A turn with no sender behind it (a schedule) counts as a guest's turn when it runs on an account that's open to everyone.
 
 You can let a guest's request reach you instead. With `guest_approvals: home` on the channel, each risky call in a guest's turn asks you in the agent's home chat, with where they asked and what they wrote. Only you can answer, every call asks, and no reviewer or saved rule answers for it. A schedule on the channel is still refused. `hk security` lists the channels set this way. See [Guests who need something risky](../channels/settings.md#guests-who-need-something-risky).
 
 A guest also reads only inside the agent's workspace. `read_file`, `list_dir`, `search_files`, `read_document`, `view_image` and `send_file` refuse a path outside it, links followed, and background processes are closed to guests. The owner's turns read anywhere, as before.
 
-That still leaves what the agent knows: its memory, its past sessions and whatever its workspace holds. Those are kept per agent, not per sender. So when you share a channel with colleagues, don't route it to the agent that works for you. Give them their own agent, with a workspace that holds only what they may see and its own memory, and route their channels and DMs to it:
+What the agent knows about people is kept per person. A guest's turn reads and changes only that guest's own profile (`agents/<name>/people/<key>/USER.md`). It never sees your `USER.md` or anyone else's profile: not in its prompt, not through `user_profile_read`, and not in `memory_history`. A guest's turn with no sender behind it, such as a schedule on an account open to everyone, has no profile at all. Shared notes (`$HABAKKUK_HOME/shared/notes`) are hidden from guests too. In a group with several people, the background review changes nobody's profile. One gap remains: a board card runs with your profile, even a card a guest's turn created, and its result goes back to that guest's chat. Leave the `board` toolset off an agent guests can reach if that matters to you. See [Profiles](../agents/memory.md#profiles-one-for-each-person).
+
+That still leaves the rest of what the agent knows: its own notes, its past sessions and whatever its workspace holds. Those are kept per agent, not per sender, and a guest reads the agent's notes as before. So when you share a channel with colleagues, don't route it to the agent that works for you. Give them their own agent, with a workspace that holds only what they may see and its own memory, and route their channels and DMs to it:
 
 ```yaml
 agents:
@@ -69,7 +71,7 @@ There's one exception. A `whatsappagent` channel only ever hears from the person
 
 A turn is tainted once it has read outside content. Outside content is a web page, a search result, an MCP or other network tool, an email, a webhook or Home Assistant payload, a task another agent sent over A2A, or a device's output. From then on, `exec`, `process` and writes outside the workspace need a human's approval. This holds even in `full` mode and even with `approvals: reviewer`. A model isn't asked, because the same text could steer it. When nobody is attending, these calls are denied.
 
-A tainted turn also can't write trusted memory, change the user profile or set the agent's identity. Its `message_home` sends only a short status. A delegated task inherits its parent's taint and origin.
+A tainted turn also can't write trusted memory, change anyone's profile or set the agent's identity. Its `message_home` sends only a short status. A delegated task inherits its parent's taint and origin.
 
 The taint stays with the turn across a restart. Say a turn reads a web page and is then interrupted by a deploy or a crash. It's still tainted when it resumes. Habakkuk sets the taint again from the turn's own transcript, from any hosted search result and any call to a tool that can bring outside content in.
 

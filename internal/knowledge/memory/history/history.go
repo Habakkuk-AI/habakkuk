@@ -51,6 +51,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/core/store"
 )
 
@@ -297,6 +298,14 @@ func NoteTarget(home, agent, slug string) Target {
 // ProfileTarget is an agent's USER.md.
 func ProfileTarget(home, agent string) Target {
 	return Target{Agent: agent, Kind: KindProfile, Name: ProfileFile, Path: filepath.Join(AgentDir(home, agent), ProfileFile)}
+}
+
+// PersonProfileTarget is the profile an agent keeps of someone other than
+// its owner, people/<key>/USER.md; key must be a valid person key
+// (people.ValidKey), which the caller checks.
+func PersonProfileTarget(home, agent, key string) Target {
+	return Target{Agent: agent, Kind: KindProfile, Name: "people/" + key + "/" + ProfileFile,
+		Path: filepath.Join(AgentDir(home, agent), "people", key, ProfileFile)}
 }
 
 // IdentityTarget is an agent's IDENTITY.md.
@@ -800,10 +809,20 @@ func (l *Log) recover(ctx context.Context, agent string) error {
 }
 
 // Targets lists the files tracked for an agent that are on disk: notes,
-// USER.md, IDENTITY.md and the agent's own skills.
+// USER.md, the profiles of other people, IDENTITY.md and the agent's own
+// skills.
 func (l *Log) Targets(agent string) []Target {
 	ts := []Target{ProfileTarget(l.home, agent), IdentityTarget(l.home, agent)}
 	dir := AgentDir(l.home, agent)
+	if entries, err := os.ReadDir(filepath.Join(dir, "people")); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && people.ValidKey(e.Name()) {
+				if _, err := os.Lstat(filepath.Join(dir, "people", e.Name(), ProfileFile)); err == nil {
+					ts = append(ts, PersonProfileTarget(l.home, agent, e.Name()))
+				}
+			}
+		}
+	}
 	if entries, err := os.ReadDir(filepath.Join(dir, "memory")); err == nil {
 		for _, e := range entries {
 			slug, ok := strings.CutSuffix(e.Name(), ".md")

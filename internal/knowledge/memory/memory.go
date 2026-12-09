@@ -129,6 +129,19 @@ CREATE TABLE retro_actions (
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (retro, n)
 );
+`}, {Version: 4, SQL: `
+-- Who spoke in each session (people.go): the owner ('owner'), another
+-- person by key, or '' for a guest's turn with no sender. The background
+-- review writes a profile only from a session one person had to
+-- themselves. Rows not touched for 30 days are pruned by the nightly pass.
+CREATE TABLE session_people (
+	session TEXT NOT NULL,
+	person  TEXT NOT NULL,
+	agent   TEXT NOT NULL,
+	first   INTEGER NOT NULL, -- unix seconds
+	last    INTEGER NOT NULL,
+	PRIMARY KEY (session, person)
+) WITHOUT ROWID;
 `}}
 
 // Provenance values in a note's frontmatter.
@@ -325,14 +338,20 @@ func (s *Store) Save(ctx context.Context, agent, title, content string, tags []s
 // refuses content that looks like a secret, and embeds the note when
 // semantic search is on.
 func (s *Store) Put(ctx context.Context, agent string, n Note) (m Memory, created bool, err error) {
-	m, created, err = s.put(ctx, agent, n)
+	dir, err := s.dir(agent)
+	if err != nil {
+		return m, false, err
+	}
+	m, created, err = s.put(ctx, agent, dir, n)
 	if err == nil {
 		s.EmbedPending(ctx, agent)
 	}
 	return m, created, err
 }
 
-func (s *Store) put(ctx context.Context, agent string, n Note) (m Memory, created bool, err error) {
+// put writes a note into dir, indexed under key: an agent's name, or
+// sharedKey for the shared notes.
+func (s *Store) put(ctx context.Context, key, dir string, n Note) (m Memory, created bool, err error) {
 	title := strings.Join(strings.Fields(n.Title), " ")
 	content := strings.TrimSpace(n.Content)
 	switch {
@@ -351,10 +370,6 @@ func (s *Store) put(ctx context.Context, agent string, n Note) (m Memory, create
 	slug := Slugify(title)
 	if slug == "" {
 		return m, false, errors.New("title must contain letters or digits")
-	}
-	dir, err := s.dir(agent)
-	if err != nil {
-		return m, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -402,19 +417,35 @@ func (s *Store) put(ctx context.Context, agent string, n Note) (m Memory, create
 	if err != nil {
 		return m, false, err
 	}
-	if err := s.writeTracked(ctx, history.NoteTarget(s.home, agent, slug), data); err != nil {
+	if err := s.writeNote(ctx, key, dir, slug, data); err != nil {
 		return m, false, err
 	}
-	return m, created, s.reindex(ctx, agent, dir)
+	return m, created, s.reindex(ctx, key, dir)
+}
+
+// writeNote writes a note's file: through the history for an agent's
+// notes, straight to disk for the shared ones, which people edit.
+func (s *Store) writeNote(ctx context.Context, key, dir, slug string, data []byte) error {
+	if key == sharedKey {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		return store.WriteFileAtomic(filepath.Join(dir, slug+".md"), data, 0o600)
+	}
+	return s.writeTracked(ctx, history.NoteTarget(s.home, key, slug), data)
 }
 
 // Read returns a memory straight from its file.
 func (s *Store) Read(ctx context.Context, agent, slug string) (Memory, error) {
-	if err := validSlug(slug); err != nil {
-		return Memory{}, err
-	}
 	dir, err := s.dir(agent)
 	if err != nil {
+		return Memory{}, err
+	}
+	return readNote(dir, slug)
+}
+
+func readNote(dir, slug string) (Memory, error) {
+	if err := validSlug(slug); err != nil {
 		return Memory{}, err
 	}
 	m, err := readFile(filepath.Join(dir, slug+".md"))
@@ -489,11 +520,15 @@ func (s *Store) LastRecalled(ctx context.Context, agent string) (map[string]time
 // Forget moves a memory to memory/.trash/, where a person can still recover
 // it, and drops it from the index.
 func (s *Store) Forget(ctx context.Context, agent, slug string) (string, error) {
-	if err := validSlug(slug); err != nil {
-		return "", err
-	}
 	dir, err := s.dir(agent)
 	if err != nil {
+		return "", err
+	}
+	return s.forget(ctx, agent, dir, slug)
+}
+
+func (s *Store) forget(ctx context.Context, key, dir, slug string) (string, error) {
+	if err := validSlug(slug); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
@@ -510,10 +545,17 @@ func (s *Store) Forget(ctx context.Context, agent, slug string) (string, error) 
 		return "", err
 	}
 	dst := filepath.Join(trash, fmt.Sprintf("%s.%s.md", slug, s.now().UTC().Format("20060102T150405.000000000")))
-	if err := s.removeTracked(ctx, history.NoteTarget(s.home, agent, slug), func() error { return os.Rename(src, dst) }); err != nil {
+	move := func() error { return os.Rename(src, dst) }
+	var err error
+	if key == sharedKey {
+		err = move()
+	} else {
+		err = s.removeTracked(ctx, history.NoteTarget(s.home, key, slug), move)
+	}
+	if err != nil {
 		return "", err
 	}
-	return dst, s.reindex(ctx, agent, dir)
+	return dst, s.reindex(ctx, key, dir)
 }
 
 // Reindex brings an agent's index rows up to date with its files.
@@ -589,7 +631,7 @@ func (s *Store) reindex(ctx context.Context, agent, dir string) error {
 	slices.Sort(changed)
 	// A note that changed without going through this store was edited by
 	// hand: the history records it (its own writes are already recorded).
-	if s.hist != nil {
+	if s.hist != nil && agent != sharedKey {
 		for _, slug := range slices.Concat(changed, gone) {
 			if err := s.hist.Observe(ctx, history.NoteTarget(s.home, agent, slug)); err != nil {
 				s.log.Warn("memory history: hand edit check failed", "agent", agent, "slug", slug, "err", err)
@@ -772,11 +814,24 @@ func matchQuery(q string) string {
 // back to full text alone. Every tag in tags must be present. An empty query
 // with tags lists the tagged memories, newest first.
 func (s *Store) Search(ctx context.Context, agent, query string, tags []string, limit int) ([]Hit, error) {
+	dir, err := s.dir(agent)
+	if err != nil {
+		return nil, err
+	}
+	return s.search(ctx, agent, dir, query, tags, limit)
+}
+
+// search ranks the notes in dir, indexed under key (an agent's name, or
+// sharedKey).
+func (s *Store) search(ctx context.Context, agent, dir, query string, tags []string, limit int) ([]Hit, error) {
 	if limit <= 0 {
 		limit = 10
 	}
 	limit = min(limit, 50)
-	if err := s.Reindex(ctx, agent); err != nil {
+	s.mu.Lock()
+	err := s.reindex(ctx, agent, dir)
+	s.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	tags = NormalizeTags(tags)
@@ -888,7 +943,18 @@ func fuse(text, sem []Hit, limit int) []Hit {
 // Recent lists up to limit memories, most recently updated first, and the
 // total number the agent has.
 func (s *Store) Recent(ctx context.Context, agent string, limit int) ([]Entry, int, error) {
-	if err := s.Reindex(ctx, agent); err != nil {
+	dir, err := s.dir(agent)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.recent(ctx, agent, dir, limit)
+}
+
+func (s *Store) recent(ctx context.Context, agent, dir string, limit int) ([]Entry, int, error) {
+	s.mu.Lock()
+	err := s.reindex(ctx, agent, dir)
+	s.mu.Unlock()
+	if err != nil {
 		return nil, 0, err
 	}
 	var total int

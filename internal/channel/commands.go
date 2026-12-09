@@ -60,6 +60,7 @@ func (g *Gateway) commands() []Command {
 		{Name: "/agent", Args: "<name>|default", Help: "switch this conversation to another agent", Run: g.cmdAgent},
 		{Name: "/remember", Args: "<text>", Help: "save something to my long-term memory, word for word", Run: g.cmdRemember},
 		{Name: "/forget", Args: "<what or slug>", Help: "remove a memory (it goes to the memory trash)", Run: g.cmdForget},
+		{Name: "/profile", Help: "what I keep about you (your profile), in a one-to-one chat", Run: g.cmdProfile},
 		{Name: "/memory", Help: "the latest changes to my memory, profile, identity and skills, with ids", Run: g.cmdMemory},
 		{Name: "/undo-memory", Args: "<id>", Help: "put back what one memory change replaced (ids from /memory)", Run: g.cmdUndoMemory},
 		{Name: "/fork", Help: "carry on in a copy of this conversation, to try another direction", Run: g.cmdFork},
@@ -167,10 +168,7 @@ func (c *Call) submit(ctx context.Context, conv *Conversation, id, text string) 
 	}
 	from := c.To
 	if c.Msg.Account != "" { // a message carried the command: say who sent it
-		from.Trust = TrustGuest
-		if c.G.owner(ctx, c.Channel, c.Msg) {
-			from.Trust = TrustOwner
-		}
+		from = from.From(c.Msg, c.G.owner(ctx, c.Channel, c.Msg))
 	}
 	origin, _ := json.Marshal(from)
 	if _, err := c.G.Runner.SubmitTurn(ctx, agent.Turn{ID: id, Session: conv.SessionID, Text: text, Origin: origin}); err != nil {
