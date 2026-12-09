@@ -60,6 +60,10 @@ func Markdown(ret *Retro, loc *time.Location) string {
 			line("")
 			line("Approve with `hk retro apply %s N`, or `/retro apply N` in a chat; reject with `reject`. Skill and memory changes can also be applied on their own with `retro: {apply: safe}`. SOUL.md, config, schedule changes and questions always wait for you.", ret.ID)
 		}
+		if note := CasesNote(ret); note != "" {
+			line("")
+			line("%s", note)
+		}
 		for _, a := range ret.Actions {
 			line("")
 			line("### %d. %s `%s` [%s]", a.N, a.Kind, a.Target, a.Status)
@@ -129,6 +133,34 @@ func Markdown(ret *Retro, loc *time.Location) string {
 	return b.String()
 }
 
+// ProposesPromptChange reports whether a retro proposes a change to SOUL.md or a
+// skill: what an agent's saved test cases check.
+func ProposesPromptChange(ret *Retro) bool {
+	for _, a := range ret.Actions {
+		if a.Kind == KindSoul || a.Kind == KindSkill {
+			return true
+		}
+	}
+	return false
+}
+
+// CasesNote tells the owner how to check a SOUL.md or skill change
+// against the agent's saved test cases, or is "" when the retro proposes
+// no such change or the agent has no cases. Retros do not run the cases
+// themselves: a case runs against the agent as it is, so it shows a
+// change once the change is applied.
+func CasesNote(ret *Retro) string {
+	if ret.Cases == 0 || !ProposesPromptChange(ret) {
+		return ""
+	}
+	n := "1 saved test case"
+	if ret.Cases > 1 {
+		n = fmt.Sprintf("%d saved test cases", ret.Cases)
+	}
+	return fmt.Sprintf("Test cases: %s has %s. Run `hk cases run -agent %s` before you apply a SOUL.md or skill change and again after; "+
+		"if a case that passed starts failing, undo the change with `hk memory restore ID`.", ret.Agent, n, ret.Agent)
+}
+
 // ChatSummary is the short message a retro sends: what went wrong, what
 // changed, and the numbered proposals that need a yes.
 func ChatSummary(ret *Retro) string {
@@ -168,6 +200,9 @@ func ChatSummary(ret *Retro) string {
 			fmt.Fprintf(&b, "\n%d. %s %s: %s", a.N, a.Kind, a.Target, cutText(oneLine(a.Why), 200))
 		}
 		b.WriteString("\n\nReply /retro apply N or /retro reject N.")
+	}
+	if note := CasesNote(ret); note != "" {
+		b.WriteString("\n\n" + note)
 	}
 	if ret.Report != "" {
 		fmt.Fprintf(&b, "\n\nFull report: %s", ret.Report)
@@ -213,6 +248,7 @@ func (r *Runner) writeReport(ctx context.Context, ret *Retro) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	ret.Cases = r.cases(ret.Agent)
 	return store.WriteFileAtomic(path, []byte(Markdown(ret, loc)), 0o600)
 }
 

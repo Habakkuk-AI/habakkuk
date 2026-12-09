@@ -331,6 +331,26 @@ func (r *Registry) RegisterOrReplace(toolset string, t Tool) {
 	}
 }
 
+// Lookup returns the registered tool of that name.
+func (r *Registry) Lookup(name string) (Tool, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	t, ok := r.tools[name]
+	return t, ok
+}
+
+// Toolsets returns a copy of every toolset and the names of its tools, in
+// the order they were registered.
+func (r *Registry) Toolsets() map[string][]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string][]string, len(r.toolsets))
+	for ts, names := range r.toolsets {
+		out[ts] = slices.Clone(names)
+	}
+	return out
+}
+
 // Specs returns the tools in the given toolsets, sorted by name so the
 // request prefix (and therefore the prompt cache) is stable.
 func (r *Registry) Specs(toolsets []string) []llm.ToolSpec {
@@ -600,7 +620,7 @@ func (r *Registry) authorize(ctx context.Context, env *Env, t Tool, call llm.Blo
 		return "", fmt.Errorf("%w: %s is not allowed in read-only mode", ErrDenied, call.ToolName)
 	}
 	if confirm != "" {
-		return "", confirmByHuman(ctx, env, call, confirm, CauseConfirm)
+		return confirmByHuman(ctx, env, call, confirm, CauseConfirm)
 	}
 	if env.Mode == ModeWorkspace {
 		switch risk {
@@ -675,8 +695,13 @@ func Ask(ctx context.Context, env *Env, req ApprovalRequest) (string, error) {
 	case DecisionAlways:
 		return saveRule(env, req, a.By), nil
 	}
-	return "", nil
+	return ApprovedNote, nil
 }
+
+// ApprovedNote ends the result of a call a person allowed once, so the
+// transcript records that approval was asked and given (test cases replay
+// it; see internal/agent/cases).
+const ApprovedNote = "[approved by the user]"
 
 // decide asks an approver, with "Always allow" when it offers it.
 func decide(ctx context.Context, a Approver, req ApprovalRequest) (Answer, error) {
@@ -712,8 +737,8 @@ func saveRule(env *Env, req ApprovalRequest, by string) string {
 }
 
 // confirmByHuman asks the attached human about a call a ConfirmTool marked;
-// no mode, and no reviewer, allows it alone.
-func confirmByHuman(ctx context.Context, env *Env, call llm.Block, why string, cause Cause) error {
+// no mode, and no reviewer, allows it alone. A yes returns ApprovedNote.
+func confirmByHuman(ctx context.Context, env *Env, call llm.Block, why string, cause Cause) (string, error) {
 	unattended := fmt.Errorf("%w: %s needs a human's approval (%s) and no one is attending this run", ErrDenied, call.ToolName, why)
 	declined := fmt.Errorf("%w: the user declined %s", ErrDenied, call.ToolName)
 	if cause == CauseGuest {
@@ -721,7 +746,7 @@ func confirmByHuman(ctx context.Context, env *Env, call llm.Block, why string, c
 		declined = fmt.Errorf("%w: the owner declined %s or did not answer in time; tell the user", ErrDenied, call.ToolName)
 	}
 	if env.Approver == nil {
-		return unattended
+		return "", unattended
 	}
 	// No rule is offered: these calls need a person every time.
 	ok, err := env.Approver.Approve(ctx, ApprovalRequest{Tool: call.ToolName, Summary: "[" + why + "] " + summarize(call.Input),
@@ -729,13 +754,13 @@ func confirmByHuman(ctx context.Context, env *Env, call llm.Block, why string, c
 		Tainted: env.Taint.Marked(), Agent: env.Agent})
 	switch {
 	case errors.Is(err, ErrNoApprover):
-		return unattended
+		return "", unattended
 	case err != nil:
-		return err
+		return "", err
 	case !ok:
-		return declined
+		return "", declined
 	}
-	return nil
+	return ApprovedNote, nil
 }
 
 func (r *Registry) budget(env *Env, out string) string {

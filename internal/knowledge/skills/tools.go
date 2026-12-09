@@ -49,17 +49,28 @@ func (t viewTool) Run(ctx context.Context, env *tools.Env, input json.RawMessage
 	if err != nil {
 		return "", err
 	}
-	s, body, files, err := t.l.View(env.Agent, in.Name)
+	s, text, err := t.l.ViewText(env.Agent, in.Name)
 	if err != nil {
 		return "", err
 	}
 	t.l.MarkUsed(s)
+	return text, nil
+}
+
+// ViewText is what skill_view shows the model for a skill: its
+// instructions, a note when it came from outside, and its supporting
+// files. Unlike skill_view it does not mark the skill used.
+func (l *Library) ViewText(agent, name string) (Skill, string, error) {
+	s, body, files, err := l.View(agent, name)
+	if err != nil {
+		return s, "", err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Skill: %s\n", s.Name)
 	if s.Description != "" {
 		fmt.Fprintf(&b, "%s\n", s.Description)
 	}
-	if src, untrusted := t.l.Untrusted(s); untrusted {
+	if src, untrusted := l.Untrusted(s); untrusted {
 		fmt.Fprintf(&b, "\n%s\n", untrustedNote(src))
 	}
 	b.WriteString("\n")
@@ -70,7 +81,7 @@ func (t viewTool) Run(ctx context.Context, env *tools.Env, input json.RawMessage
 			fmt.Fprintf(&b, "- %s\n", f)
 		}
 	}
-	return b.String(), nil
+	return s, b.String(), nil
 }
 
 // skill_file

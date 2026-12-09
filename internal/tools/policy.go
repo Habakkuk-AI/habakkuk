@@ -167,7 +167,8 @@ func gate(ctx context.Context, env *Env, t Tool, cp Capability, risk Risk, call 
 	if p.Guest {
 		if p.GuestAsk {
 			why := fmt.Sprintf("the message came from someone other than the owner, so %s needs the owner's approval", cp)
-			return "", true, confirmByHuman(ctx, env, call, why, CauseGuest)
+			note, err := confirmByHuman(ctx, env, call, why, CauseGuest)
+			return note, true, err
 		}
 		return "", true, fmt.Errorf("%w: %s (%s) is not available to messages from people other than the owner; tell the user the owner has to do this", ErrDenied, call.ToolName, cp)
 	}
@@ -180,11 +181,13 @@ func gate(ctx context.Context, env *Env, t Tool, cp Capability, risk Risk, call 
 		if confirm != "" {
 			why = confirm + "; " + why
 		}
-		return "", true, confirmByHuman(ctx, env, call, why, CauseTainted)
+		note, err := confirmByHuman(ctx, env, call, why, CauseTainted)
+		return note, true, err
 	}
 	if p.Channel != "" && !p.Allowed[cp] {
 		if confirm != "" {
-			return "", true, confirmByHuman(ctx, env, call, confirm, CauseConfirm)
+			note, err := confirmByHuman(ctx, env, call, confirm, CauseConfirm)
+			return note, true, err
 		}
 		// The owner said "Always allow" for calls like this one (allow.go).
 		if rule, ok := coveredByRule(env, t, call); ok {

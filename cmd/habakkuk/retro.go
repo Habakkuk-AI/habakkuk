@@ -157,6 +157,9 @@ func retroCmd(ctx context.Context, home string, args []string, w io.Writer) erro
 				failed++
 			}
 		}
+		if note := a.CasesAfterApply(ret.Agent, out); note != "" {
+			fmt.Fprintln(w, note)
+		}
 		if failed > 0 {
 			return fmt.Errorf("%d of %d actions failed", failed, len(out))
 		}

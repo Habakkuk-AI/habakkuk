@@ -53,7 +53,7 @@ func SkillLibrary(cfg *config.Config) *skills.Library {
 // plugins add theirs. terminalCommands are the ones only `hk chat` and the
 // terminal UI have.
 var (
-	appCommands      = []string{"/usage", "/model", "/budget", "/retro", "/skills", "/skill", "/learn"}
+	appCommands      = []string{"/usage", "/model", "/budget", "/retro", "/case", "/skills", "/skill", "/learn"}
 	terminalCommands = []string{"/clear", "/sessions", "/quit", "/exit"}
 )
 

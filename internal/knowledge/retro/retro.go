@@ -94,6 +94,10 @@ type Runner struct {
 	Wake    func()
 	Log     *slog.Logger
 	Now     func() time.Time
+	// Cases counts an agent's saved test cases (internal/agent/cases), so
+	// reports can say how to check a SOUL.md or skill change against
+	// them; nil counts none.
+	Cases func(agent string) int
 
 	// crashAfter, in tests, stops a job before looking at action n (0-based)
 	// as if the process died.
@@ -305,6 +309,7 @@ func (r *Runner) Handle(ctx context.Context, j *jobs.Job, owner string) (string,
 		return "", err
 	}
 	if !ret.Delivered && !ret.OnDemand && !ret.Plan.Quiet() && ag.Deliver != "" && r.Deliver != nil {
+		ret.Cases = r.cases(ret.Agent)
 		if err := r.Deliver(ctx, "retro_dlv_"+ret.ID, ag.Deliver, ChatSummary(ret)); err != nil {
 			// The report is written; a chat that cannot be reached will
 			// not become reachable on a retry.
@@ -386,6 +391,8 @@ type Retro struct {
 	Done      bool          `json:"done"`
 	Summary   string        `json:"summary,omitempty"` // one line, once done
 	Created   time.Time     `json:"created_at"`
+	// Cases is how many saved test cases the agent has now (not stored).
+	Cases int `json:"-"`
 }
 
 // ActionState is a proposed action and what became of it.
@@ -479,7 +486,15 @@ func (r *Runner) Get(ctx context.Context, id string) (*Retro, error) {
 	if ret.Actions, err = r.actions(ctx, id); err != nil {
 		return nil, err
 	}
+	ret.Cases = r.cases(ret.Agent)
 	return ret, nil
+}
+
+func (r *Runner) cases(agent string) int {
+	if r.Cases == nil {
+		return 0
+	}
+	return r.Cases(agent)
 }
 
 func (r *Runner) actions(ctx context.Context, id string) ([]ActionState, error) {

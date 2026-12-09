@@ -29,7 +29,7 @@ This package wires configuration, storage, models, tools, channels and workers t
 
 ### `agent`
 
-This package holds the turn loop and prompt assembly. `Runner.HandleTurn` (`loop.go`) is the handler for `turn` jobs. It loads and repairs the transcript, calls the model, runs tools, appends the results, and repeats. You'll also find these here: compaction (`compact.go`), delegation (`delegate.go`, `subturns.go`), identity and the first-chat welcome (`identity.go`), per-session overrides (`overlay.go`), structured output (`schema.go`), taint tracking (`taint.go`), titles, tool search and git worktrees for sub-agents.
+This package holds the turn loop and prompt assembly. `Runner.HandleTurn` (`loop.go`) is the handler for `turn` jobs. It loads and repairs the transcript, calls the model, runs tools, appends the results, and repeats. You'll also find these here: compaction (`compact.go`), delegation (`delegate.go`, `subturns.go`), identity and the first-chat welcome (`identity.go`), per-session overrides (`overlay.go`), structured output (`schema.go`), taint tracking (`taint.go`), titles, tool search and git worktrees for sub-agents. `agent/cases` saves turns as test cases and replays them with recorded tool results (`hk cases`), and `agent/projtrust` keeps the owner's trusted project files.
 
 ### `llm`
 

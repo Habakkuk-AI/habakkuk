@@ -120,6 +120,12 @@ Usage:
                                     causes, proposed changes (-dry-run prints evidence and plan only)
   hk retro list [-agent A] | show ID | apply ID N [N...] | reject ID N
                                     past retros; approve or reject their proposals
+  hk cases [list] [-agent A]          an agent's test cases, saved from real conversations
+  hk cases save [-turn N] [-name NAME] [-agent A] [-redact] [-replace] SESSION
+                                    save a turn (default: the latest) as a test case to edit
+  hk cases run [-agent A] [-model M] [-json] [NAME...]
+                                    replay cases against the agent as it is now, with no side
+                                    effects; exits non-zero when a case fails
   hk skills [-agent A]                list the skills an agent can use
   hk skills disable|enable NAME       turn a skill off, or back on, without removing it
   hk skills [search|install|update|remove|approve|restore|curate]
@@ -264,6 +270,8 @@ func main() {
 		err = memoryCmd(ctx, home, args)
 	case "retro":
 		err = retroCmd(ctx, home, args, os.Stdout)
+	case "cases":
+		err = casesCmd(ctx, home, args, os.Stdout)
 	case "skills":
 		err = skillsCmd(ctx, home, args)
 	case "plugins":

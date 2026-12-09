@@ -144,6 +144,8 @@ func (a *App) ChatCommands() map[string]channel.AppCommand {
 		}},
 		"/retro": {Help: "/retro [apply N... | reject N]: look back over my last week now, or answer the latest retro's proposals",
 			Run: a.retroCommand, Async: true, OwnerOnly: true},
+		"/case": {Help: "/case save [name]: save this chat's latest turn as a test case (hk cases run replays it)",
+			Run: a.caseCommand, OwnerOnly: true},
 	}
 	a.addHubCommands(cmds) // /skills, /skill, /learn, plugin commands
 	return cmds
