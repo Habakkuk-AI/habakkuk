@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -144,10 +145,11 @@ func TestProxyEnvAndHidden(t *testing.T) {
 	if strings.Join(got, ",") != "PATH=/bin,HOME=/h" {
 		t.Errorf("dropVars: %v", got)
 	}
-	g := &Guard{Dir: "/run/user/1/egress/a", Hide: []string{"/run/user/1", "/run/dbus", "/srv/work", "/tmp/x"},
-		Others: []string{"/run/user/1/egress/a", "/h/egress/b"}}
-	h := strings.Join(g.hidden("/srv/work/project"), ",")
-	if h != "/run/dbus,/tmp/x,/h/egress/b" {
+	p := filepath.FromSlash // the jail is Linux only, but the list logic is the same everywhere
+	g := &Guard{Dir: p("/run/user/1/egress/a"), Hide: []string{p("/run/user/1"), p("/run/dbus"), p("/srv/work"), p("/tmp/x")},
+		Others: []string{p("/run/user/1/egress/a"), p("/h/egress/b")}}
+	h := strings.Join(g.hidden(p("/srv/work/project")), ",")
+	if h != strings.Join([]string{p("/run/dbus"), p("/tmp/x"), p("/h/egress/b")}, ",") {
 		t.Errorf("hidden should skip folders holding the socket or the workdir, and the agent's own folder: %s", h)
 	}
 }
