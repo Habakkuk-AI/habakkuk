@@ -152,7 +152,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), jobs.Migrations)
+	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

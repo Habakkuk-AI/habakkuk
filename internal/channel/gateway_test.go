@@ -173,7 +173,7 @@ func newRig(t *testing.T, ch *config.Channel) *rig {
 func openRig(t *testing.T, dir string, ch *config.Channel, prepare ...func(*rig)) *rig {
 	t.Helper()
 	ctx := context.Background()
-	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), slices.Concat(jobs.Migrations, Migrations))
+	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), store.FillGaps(slices.Concat(jobs.Migrations, Migrations)))
 	if err != nil {
 		t.Fatal(err)
 	}

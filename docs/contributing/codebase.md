@@ -61,7 +61,7 @@ The `Gateway` (`gateway.go`) decides who may talk and maps conversations to agen
 
 | Package | What it does |
 |---|---|
-| `core/jobs` | The durable queue: `Enqueue`, `Claim` with a lease, `Heartbeat`, `Complete`, serial keys, retries, reclaiming jobs of dead processes; `Pool` runs handlers |
+| `core/jobs` | The durable queue: `Enqueue`, `Claim` with a lease, `Heartbeat`, `Complete`, serial keys, retries, reclaiming jobs of dead processes, the owner's holds (`hold.go`); `Pool` runs handlers |
 | `core/session` | Sessions and append-only transcripts, crash repair, full-text search |
 | `core/state` | Small per-session state: overrides, goals, steering, task lists, progress drafts |
 | `core/store` | Opens and migrates the SQLite databases; the blob store; atomic file writes |

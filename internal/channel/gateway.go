@@ -97,6 +97,13 @@ type Gateway struct {
 	// file now has it; nil means the settings cannot be changed from here
 	// (display.go).
 	SaveDisplay func(account, progress, approvalsDetail string) (*config.Channel, error)
+	// StopAll and ResumeAll back the owner's /stop all and /resume (hold.go):
+	// StopAll holds every agent's work and ends what runs, and returns how
+	// many running jobs and background processes it stopped; ResumeAll
+	// lifts every hold and returns how many it lifted. Nil turns both
+	// commands off.
+	StopAll   func(ctx context.Context, by string) (jobs, procs int, err error)
+	ResumeAll func(ctx context.Context) (int, error)
 
 	display   sync.Map // account -> Display, once changed while running (display.go)
 	pending   sync.Map // conversation key -> *pendingApproval, while an approval waits
@@ -105,6 +112,7 @@ type Gateway struct {
 	approveMu sync.Map // conversation key -> chan struct{} (holdChat), one prompt at a time
 	throttle  sync.Map // key -> time.Time of the last pairing notice
 	nudged    sync.Map // turn job id -> true once its progress notice went out
+	heldTold  sync.Map // conversation + hold -> true once the chat heard it is stopped (hold.go)
 
 	buttons sync.Map // prompt nonce -> buttonHandler, while its buttons wait (rich.go)
 }
@@ -221,6 +229,7 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 	if err := g.Store.Touch(ctx, to); err != nil {
 		log.Warn("touch conversation failed", "err", err)
 	}
+	g.holdNotice(ctx, conv.Agent, to)
 	if g.Wake != nil {
 		g.Wake()
 	}
@@ -459,6 +468,10 @@ func (g *Gateway) command(ctx context.Context, ch *config.Channel, to Address, p
 		}
 		g.reply(to, g.t(to, "new.done"))
 	case "/stop":
+		if _, arg, _ := strings.Cut(strings.TrimSpace(text), " "); strings.EqualFold(strings.TrimSpace(arg), "all") {
+			g.stopAll(ctx, ch, to)
+			return true
+		}
 		g.resolveApproval(to, false)
 		g.forgetAsked(to)
 		conv, err := g.Store.Conversation(ctx, to)

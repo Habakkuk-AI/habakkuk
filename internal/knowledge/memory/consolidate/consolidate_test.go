@@ -65,7 +65,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ctx := context.Background()
 	r := &rig{home: t.TempDir(), model: &fakeModel{}, now: time.Now().Add(time.Hour)}
-	control, err := store.Open(ctx, filepath.Join(r.home, "control.db"), jobs.Migrations)
+	control, err := store.Open(ctx, filepath.Join(r.home, "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

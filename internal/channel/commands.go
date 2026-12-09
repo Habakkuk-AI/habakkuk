@@ -68,6 +68,7 @@ func (g *Gateway) commands() []Command {
 		{Name: "/subagents", Aliases: []string{"/tasks"}, Args: "[stop ID]", Help: "list the sub-agent tasks running for this conversation, or stop one", Run: g.cmdSubagents},
 		{Name: "/progress", Args: "[plain|detailed|off]", Help: "what this chat shows while I work: a short status line, every step, or nothing", Run: g.cmdProgress},
 		{Name: "/approvals", Args: "[summary|full]", Help: "what my approval requests show here: a plain summary, or the exact command too", Run: g.cmdApprovals},
+		{Name: "/resume", Help: "after /stop all, let every agent work again; waiting messages and tasks carry on", Run: g.cmdResume},
 	}
 }
 
@@ -113,9 +114,10 @@ func (g *Gateway) runCommand(ctx context.Context, ch *config.Channel, to Address
 
 // ownerOnly are the commands guests (senders let in by allow_from "*")
 // may not run: they read or change trusted memory, move the chat to
-// another agent, or change the channel's settings.
+// another agent, change the channel's settings, or lift the owner's stop.
+// /stop all, a form of the built-in /stop, is checked in hold.go.
 var ownerOnly = map[string]bool{"/remember": true, "/forget": true, "/agent": true,
-	"/memory": true, "/undo-memory": true, "/progress": true, "/approvals": true}
+	"/memory": true, "/undo-memory": true, "/progress": true, "/approvals": true, "/resume": true}
 
 // messageKey carries the inbound message to the command it holds.
 type messageKey struct{}

@@ -161,7 +161,7 @@ func (ps *Procs) Start(ctx context.Context, env *Env, b Backend, command, dir st
 				p.reason = err.Error()
 			}
 		}
-		killed := p.reason == "killed"
+		killed := p.reason == "killed" || p.reason == ownerStopped
 		p.mu.Unlock()
 		p.out.close()
 		close(p.done)
@@ -171,7 +171,8 @@ func (ps *Procs) Start(ctx context.Context, env *Env, b Backend, command, dir st
 }
 
 // exited tells the session, when asked to, that the process ended. A process
-// the agent killed itself, or one ended by shutdown, says nothing.
+// the agent killed itself, one the owner stopped (StopAgent), or one ended
+// by shutdown says nothing.
 func (ps *Procs) exited(p *Proc, killed bool) {
 	ps.mu.Lock()
 	closed := ps.closed
@@ -331,6 +332,31 @@ func (p *Proc) Write(text string, eof bool) error {
 // reads the last -since bytes.
 func (p *Proc) Output(since int64, limit int) (Chunk, error) {
 	return p.out.read(since, limit)
+}
+
+// ownerStopped is the reason recorded for a process StopAgent ended.
+const ownerStopped = "stopped by the owner"
+
+// StopAgent kills the running processes of agent, or of every agent when
+// agent is "" or "*", the way hk stop asks. Their output is kept, so the
+// agent can still read it once resumed, and no exit notice is sent. It
+// returns how many it stopped.
+func (ps *Procs) StopAgent(agent string) int {
+	ps.mu.Lock()
+	var hit []*Proc
+	for _, p := range ps.procs {
+		if (agent == "" || agent == "*" || p.Agent == agent) && p.Running() {
+			hit = append(hit, p)
+		}
+	}
+	ps.mu.Unlock()
+	for _, p := range hit {
+		p.stop(ownerStopped)
+	}
+	for _, p := range hit {
+		p.Wait(context.Background(), 3*time.Second)
+	}
+	return len(hit)
 }
 
 // Close kills every process and removes their output. Nothing is notified.

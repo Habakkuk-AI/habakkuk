@@ -85,6 +85,26 @@ func LatestVersion(migrations []Migration) int {
 	return v
 }
 
+// FillGaps sorts migrations by version and puts a step that changes nothing
+// in each version they skip. It is for a database opened with only some of
+// the packages' steps (a test that needs the jobs table but not the board):
+// the real schema always has every step.
+func FillGaps(migrations []Migration) []Migration {
+	byVersion := map[int]Migration{}
+	for _, m := range migrations {
+		byVersion[m.Version] = m
+	}
+	out := make([]Migration, 0, LatestVersion(migrations))
+	for v := 1; v <= LatestVersion(migrations); v++ {
+		m, ok := byVersion[v]
+		if !ok {
+			m = Migration{Version: v, SQL: "SELECT 1"}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // SchemaVersion reads a database's schema version (PRAGMA user_version)
 // without creating, migrating or writing to it. A missing file is version 0.
 func SchemaVersion(ctx context.Context, path string) (int, error) {

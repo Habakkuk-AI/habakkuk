@@ -306,6 +306,18 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out["queue"] = map[string]int{"pending": pending, "running": running}
+	// The owner's stop (hk stop, /stop all): which agents are held and
+	// since when. A spending limit's pause is shown on the usage page.
+	holds, err := s.Gateway.Queue.Holds(ctx)
+	if err != nil {
+		s.fail(w, "read holds", err)
+		return
+	}
+	hv := []holdView{}
+	for _, h := range holds {
+		hv = append(hv, holdView{Agent: h.Agent, All: h.All(), Since: h.Since.UTC(), By: h.By})
+	}
+	out["holds"] = hv
 	run, err := s.Gateway.Queue.Running(ctx, 50)
 	if err != nil {
 		s.fail(w, "list running jobs", err)
@@ -353,6 +365,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	out["established"] = established
 	writeJSON(w, http.StatusOK, out)
+}
+
+// holdView is one hold on the queue: every agent (all) or one.
+type holdView struct {
+	Agent string    `json:"agent"`
+	All   bool      `json:"all"`
+	Since time.Time `json:"since"`
+	By    string    `json:"by,omitempty"`
 }
 
 func jobViews(list []jobs.Listed) []jobView {

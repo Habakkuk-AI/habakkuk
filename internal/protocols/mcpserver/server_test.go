@@ -56,7 +56,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	migs := slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations)
+	migs := store.FillGaps(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations))
 	slices.SortStableFunc(migs, func(a, b store.Migration) int { return a.Version - b.Version })
 	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), migs)
 	if err != nil {

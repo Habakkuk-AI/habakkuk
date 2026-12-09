@@ -303,7 +303,7 @@ func TestMigrationAddsScriptColumnsToExistingDB(t *testing.T) {
 	}
 	old.Close()
 
-	db, err := store.Open(ctx, path, controlSchema(Migrations[len(Migrations)-1].Version))
+	db, err := store.Open(ctx, path, controlSchema(everyStep))
 	if err != nil {
 		t.Fatal(err)
 	}

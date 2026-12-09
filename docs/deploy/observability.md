@@ -17,6 +17,7 @@ curl -s localhost:8484/healthz           # no token: channel states and queue de
 ```
 
 - `hk serve` writes `serve.json` (pid, version, start, listen address) as soon as it starts, and again every 15 seconds. It removes the file on exit. `hk status` reads it to tell you whether `serve` is running, or still starting and what it's waiting for. Two log lines time the start. `first channel connected` gives the time from start to the first channel. `serve ready` gives the time until every channel has made its first attempt.
+- While the owner's stop is on (`hk stop`, `/stop all`), `hk status` shows a `stopped:` line with the agents it covers and since when, and the dashboard's **Status** page shows it at the top. A spending limit that is refusing calls shows as a separate `spending:` line. See [Stop everything at once](server.md#stop-everything-at-once).
 - Send `/status` in a chat to see the agent, session and channel health from where you are.
 - When `hk doctor` finds nothing wrong, it ends by telling you the next step. If `serve` is already running, still starting, or alive but quiet, it says so instead of telling you to start it.
 - When `hk doctor` finds a problem, it exits non-zero and names the problem. That can be a missing key (`MISSING ...`), an unknown config key, a provider that isn't logged in, or a database that fails its check.

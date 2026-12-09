@@ -136,6 +136,10 @@ Usage:
                                     (--fix first applies the safe ones: config format, missing folders,
                                     file permissions, a stale service file)
   hk status                           version, serve uptime, channels, queue, recent errors, today's cost
+  hk stop --all | -agent NAME         stop everything now: end running turns, sub-agent tasks, board
+                                    cards and scheduled runs, kill background processes, and hold
+                                    the queue and schedules until hk resume (works beside hk serve)
+  hk resume [-agent NAME]             lift the hold; waiting work carries on
   hk computer view                    how to watch the agents' virtual desktops (computer backend xvfb)
   hk logs [-f] [-level warn] [-since 1h] [-grep X] [-n 100]
                                     print habakkuk.log readably (-f keeps following it)
@@ -276,6 +280,10 @@ func main() {
 		err = doctorCmd(ctx, home, args)
 	case "status":
 		err = statusCmd(ctx, home, os.Stdout)
+	case "stop":
+		err = stopCmd(ctx, home, args, os.Stdout)
+	case "resume":
+		err = resumeCmd(ctx, home, args, os.Stdout)
 	case "computer":
 		err = computerCmd(home, args, os.Stdout)
 	case "logs":
@@ -361,6 +369,8 @@ func startWorkers(ctx context.Context, a *app.App, serving bool) (*poolHandle, f
 		wg.Add(1)
 		go func() { defer wg.Done(); p.Run(ctx) }()
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); a.WatchHolds(ctx) }() // hk stop reaches this process's background processes
 	return &poolHandle{wake: func() {
 		for _, p := range pools {
 			p.Wake()
@@ -438,6 +448,7 @@ func chat(ctx context.Context, home string, args []string) error {
 	pool, stopWorkers := startWorkers(ctx, a, false)
 	defer stopWorkers()
 
+	var heldSince time.Time // the hold this chat was last told about
 	fmt.Printf("Habakkuk %s · agent %s · session %s\nType /exit to quit, /model to switch models, /usage for tokens and cost. Interrupted turns resume automatically.\n", version, name, sid)
 	for ctx.Err() == nil {
 		line, err := term.readLine("\n\033[1m> \033[0m")
@@ -478,6 +489,11 @@ func chat(ctx context.Context, home string, args []string) error {
 		}
 		if _, err := submit(ctx, sid, line); err != nil {
 			return err
+		}
+		if h, _ := a.Queue.HeldFor(ctx, chatAgent); h != nil && !h.Since.Equal(heldSince) {
+			heldSince = h.Since
+			fmt.Printf("\033[33m%s is stopped by the owner (hk stop) since %s. Your message is saved and runs after hk resume; Ctrl-C leaves.\033[0m\n",
+				chatAgent, h.Since.Local().Format("15:04"))
 		}
 		pool.wake()
 		if err := streamTurn(ctx, evs, os.Stdout); err != nil {
@@ -550,6 +566,11 @@ func run(ctx context.Context, home string, args []string) error {
 		if prompt, err = a.SkillPrompt(name, *skill, prompt); err != nil {
 			return err
 		}
+	}
+	if h, err := a.Queue.HeldFor(ctx, name); err != nil {
+		return err
+	} else if h != nil {
+		return fmt.Errorf("agent %s is stopped by the owner since %s (hk stop); run hk resume first", name, h.Since.Local().Format("2006-01-02 15:04"))
 	}
 	sess, err := a.Runner.NewSession(ctx, name)
 	if err != nil {

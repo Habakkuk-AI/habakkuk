@@ -361,9 +361,19 @@ func (s *Scheduler) Tick(ctx context.Context) (int, error) {
 		due = append(due, sc)
 	}
 	rows.Close()
+	// The owner's stop (hk stop): a held agent's slots are not queued. They
+	// stay due, so after the hold a slot runs if it is still within the
+	// grace and is skipped as missed if not.
+	holds, err := s.Queue.Holds(ctx)
+	if err != nil {
+		return 0, err
+	}
 
 	started := 0
 	for _, sc := range due {
+		if jobs.Covers(holds, sc.Agent) {
+			continue
+		}
 		slot := sc.NextRun
 		if now.Sub(slot) > grace {
 			// Habakkuk was down past the slot: skip it rather than act late.

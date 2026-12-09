@@ -58,6 +58,8 @@ func (b *AppBackend) Start(ctx context.Context) func() {
 		wg.Add(1)
 		go func() { defer wg.Done(); p.Run(ctx) }()
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); b.A.WatchHolds(ctx) }()
 	return func() { cancel(); wg.Wait() }
 }
 

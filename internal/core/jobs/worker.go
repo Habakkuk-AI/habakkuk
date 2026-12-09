@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,7 +28,12 @@ type Pool struct {
 	Concurrency int
 	Lease       time.Duration
 	Poll        time.Duration
-	Log         *slog.Logger
+	// Check is how often a running job is checked against the queue between
+	// heartbeats, so a job canceled or handed back from elsewhere (/stop, a
+	// hold set by another process) stops within that time rather than at
+	// the next heartbeat. Default 1s; never more than Lease/3.
+	Check time.Duration
+	Log   *slog.Logger
 
 	wake chan struct{}
 	once sync.Once
@@ -54,6 +60,10 @@ func (p *Pool) init() {
 		if p.Poll <= 0 {
 			p.Poll = time.Second
 		}
+		if p.Check <= 0 {
+			p.Check = time.Second
+		}
+		p.Check = min(p.Check, p.Lease/3)
 		if p.Log == nil {
 			p.Log = slog.Default()
 		}
@@ -105,21 +115,38 @@ func (p *Pool) run(parent context.Context, j *Job, owner string) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	// The lease is renewed every Lease/3 and checked every Check in
+	// between: a job that is no longer this worker's (canceled, handed back
+	// by a hold, taken over) has its context canceled at once.
+	var lost atomic.Bool
 	hbDone := make(chan struct{})
 	go func() {
 		defer close(hbDone)
-		t := time.NewTicker(p.Lease / 3)
+		t := time.NewTicker(p.Check)
 		defer t.Stop()
+		beat := time.Now()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if err := p.Queue.Heartbeat(context.WithoutCancel(ctx), j.ID, owner, p.Lease); err != nil {
+			}
+			bg := context.WithoutCancel(ctx)
+			if time.Since(beat)+p.Check/2 >= p.Lease/3 { // half a tick early, so timer jitter never skips a beat
+				beat = time.Now()
+				if err := p.Queue.Heartbeat(bg, j.ID, owner, p.Lease); err != nil {
 					log.Warn("heartbeat failed; stopping job", "err", err)
+					lost.Store(errors.Is(err, ErrLeaseLost))
 					cancel()
 					return
 				}
+				continue
+			}
+			if err := p.Queue.Owns(bg, j.ID, owner); errors.Is(err, ErrLeaseLost) {
+				log.Info("job stopped from elsewhere (canceled, held or taken over); stopping it here")
+				lost.Store(true)
+				cancel()
+				return
 			}
 		}
 	}()
@@ -142,6 +169,9 @@ func (p *Pool) run(parent context.Context, j *Job, owner string) {
 			log.Warn("shutdown mid-job; release failed, will resume after lease expiry", "err", rerr)
 		}
 		return
+	}
+	if lost.Load() {
+		return // no longer ours to complete or fail
 	}
 	if err == nil {
 		if err := p.Queue.Complete(bg, j.ID, owner, result); err != nil {

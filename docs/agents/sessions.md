@@ -39,6 +39,8 @@ Send these commands in the chat to steer the agent:
 | Command | What it does |
 |---|---|
 | `/stop` | Stop the turn in progress |
+| `/stop all` | Stop every agent at once and keep them stopped until `/resume` (owner only; see below) |
+| `/resume` | Let every agent work again after `/stop all` or `hk stop` (owner only) |
 | `/retry` | Run your last message again |
 | `/steer <text>` | Guidance for the task in progress, taken in before the next step |
 | `/queue <text>` | A message to start on once the current task is done |
@@ -49,6 +51,23 @@ Send these commands in the chat to steer the agent:
 | `/undo` | Put back the files the latest turn changed; repeat to go further back |
 
 For every chat command, see the [CLI reference](../reference/cli.md#chat-commands).
+
+### Stopping everything
+
+`/stop` ends the turn in this chat and nothing else. When you want every agent to stop, send `/stop all`, or run `hk stop --all` in a terminal (`hk stop -agent NAME` stops one agent). It works while `hk serve` runs, and serve acts on it within a second or two. Then:
+
+- Every running turn, sub-agent task, board card run and scheduled run ends. A board card that was running is blocked with the reason, so you can reopen it.
+- The agents' background processes (started with `exec` and `background: true`) are killed, process groups and all. Their output stays readable.
+- Nothing new starts. Messages, queued tasks and new board cards wait, and schedules fire no slots.
+- A chat that writes to a stopped agent gets one short note that the owner stopped it. Its messages are kept, and the note isn't repeated for each one.
+
+Send `/resume` or run `hk resume` to carry on. Waiting messages and tasks run in order. A schedule slot missed while stopped runs if it is less than an hour late, and is skipped otherwise, the same rule as after downtime. `hk status` and the dashboard's **Status** page show a stop while it is on, since when, and for which agents.
+
+What was running when you stopped is not picked up again by itself, so no command runs twice behind your back. Its messages stay in the conversation; send `/retry` to run your last message again. Memory reviews and retros, which only touch Habakkuk's own notes, are the exception: they pause and carry on after `/resume`.
+
+Only the owner can send `/stop all` and `/resume`. A guest (someone let in by `allow_from: ["*"]`) who tries gets a refusal, and plain `/stop` still works for them in their own chat.
+
+This is a different pause from a [spending limit](../models/usage-and-limits.md). A spending limit pauses an agent by itself until its period resets, and its message starts with "Paused". A stop lasts until you lift it, and its message says the owner stopped the agent.
 
 ## Standing goals
 

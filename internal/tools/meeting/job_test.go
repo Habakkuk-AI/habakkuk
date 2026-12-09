@@ -43,7 +43,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(context.Background(), filepath.Join(dir, "control.db"), jobs.Migrations)
+	db, err := store.Open(context.Background(), filepath.Join(dir, "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -95,8 +95,17 @@ func (d *Dispatcher) Tick(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	// A held agent (hk stop) gets no new cards: they stay todo until the
+	// hold is lifted.
+	holds, err := d.Queue.Holds(ctx)
+	if err != nil {
+		return 0, err
+	}
 	started := 0
 	for _, c := range ready {
+		if jobs.Covers(holds, c.Assignee) {
+			continue
+		}
 		won, err := d.Store.start(ctx, &c)
 		if err != nil {
 			return started, err
