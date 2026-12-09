@@ -80,20 +80,31 @@ func CheckURL(raw string) error {
 	if host == "" {
 		return errors.New("url has no host")
 	}
+	if k := PrivateHostKind(host); k != "" {
+		return privateURLError(host, k)
+	}
+	return nil
+}
+
+// PrivateHostKind is PrivateKind for a host as written, before any DNS
+// lookup: "loopback" for localhost and names under it, "cloud metadata"
+// for the metadata services' well-known names, the address's kind for an
+// IP literal (brackets allowed), and "" otherwise. A public-looking name
+// can still resolve to a private address; check the addresses too.
+func PrivateHostKind(host string) string {
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return privateURLError(host, "loopback")
+		return "loopback"
 	}
 	for _, m := range metadataHost {
 		if host == m {
-			return privateURLError(host, "cloud metadata")
+			return "cloud metadata"
 		}
 	}
 	if a, err := netip.ParseAddr(host); err == nil {
-		if k := PrivateKind(a); k != "" {
-			return privateURLError(host, k)
-		}
+		return PrivateKind(a)
 	}
-	return nil
+	return ""
 }
 
 // guardControl runs on every connection the guarded client makes, after

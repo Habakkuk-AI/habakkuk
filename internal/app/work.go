@@ -4,15 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/habakkuk-ai/habakkuk/internal/agent"
 	"github.com/habakkuk-ai/habakkuk/internal/config"
 	"github.com/habakkuk-ai/habakkuk/internal/core/checkpoint"
+	"github.com/habakkuk-ai/habakkuk/internal/core/events"
 	"github.com/habakkuk-ai/habakkuk/internal/tools"
+	"github.com/habakkuk-ai/habakkuk/internal/tools/egress"
 	"github.com/habakkuk-ai/habakkuk/internal/tools/sandbox"
 )
 
@@ -24,6 +29,9 @@ type Work struct {
 	Checkpoints *checkpoint.Store
 	// AllowPrivateURLs is tools.allow_private_urls (fetch_url's SSRF guard).
 	AllowPrivateURLs bool
+	// Egress holds the guard of each agent whose commands have an egress
+	// allowlist.
+	Egress map[string]*egress.Guard
 }
 
 // openWork sets up background processes, sandboxes and checkpoints. It runs
@@ -35,7 +43,11 @@ func (a *App) openWork(home string) error {
 	}
 	procs.Notify = a.notifyProcess
 	a.closers = append(a.closers, procs.Close)
-	w := &Work{Procs: procs, Backends: map[string]tools.Backend{}, AllowPrivateURLs: a.Cfg.Tools.AllowPrivateURLs}
+	w := &Work{Procs: procs, Backends: map[string]tools.Backend{}, AllowPrivateURLs: a.Cfg.Tools.AllowPrivateURLs,
+		Egress: a.egressGuards(home)}
+	for _, g := range w.Egress {
+		a.closers = append(a.closers, g.Close)
+	}
 	w.Checkpoints = &checkpoint.Store{Root: filepath.Join(home, "checkpoints"), Log: a.Log,
 		Enabled: func(name string) bool {
 			ac := a.Cfg.Agents[name]
@@ -49,9 +61,20 @@ func (a *App) openWork(home string) error {
 		}}
 	for _, name := range a.Cfg.AgentNames() {
 		ac := a.Cfg.Agents[name]
+		g := w.Egress[name]
 		switch ac.Sandbox {
 		case "docker":
-			w.Backends[name] = dockerBackend(name, a.Cfg.WorkspaceDir(name), ac.Docker)
+			d := dockerBackend(name, a.Cfg.WorkspaceDir(name), ac.Docker)
+			if g != nil {
+				d.Egress = &sandbox.DockerEgress{Relay: relayBinary(a.Cfg.EgressOf(name)),
+					Port: egress.RelayPort, Isolate: g.Mode == egress.ModeEnforce, Env: g.DockerEnv, Serve: g.ServeDocker}
+				a.closers = append(a.closers, d.Close)
+			}
+			w.Backends[name] = d
+		case "none":
+			if g != nil {
+				w.Backends[name] = egress.Local{Inner: tools.Local{}, Guard: g}
+			}
 		case "ssh":
 			s, err := a.sshBackend(home, name, ac.SSH)
 			if err != nil {
@@ -69,7 +92,78 @@ func (a *App) openWork(home string) error {
 	if a.Gateway != nil {
 		a.Gateway.Undo = a.undo
 	}
+	if a.Scheduler != nil {
+		// Script schedules always run here, so they take the local
+		// mechanism, whatever the agent's sandbox.
+		a.Scheduler.Wrap = func(ctx context.Context, agentName string, cmd *exec.Cmd) error {
+			if g := w.Egress[agentName]; g != nil {
+				return g.Wrap(ctx, cmd)
+			}
+			return nil
+		}
+	}
 	return nil
+}
+
+// egressGuards builds a guard for every agent with an egress allowlist.
+func (a *App) egressGuards(home string) map[string]*egress.Guard {
+	out := map[string]*egress.Guard{}
+	self, err := os.Executable()
+	if err != nil {
+		a.Log.Warn("find this binary for the egress jail failed", "err", err)
+	}
+	var dirs []string
+	for _, name := range a.Cfg.AgentNames() {
+		if a.Cfg.EgressOf(name) != nil {
+			dirs = append(dirs, egress.SocketDir(home, name))
+		}
+	}
+	// Habakkuk's own ssh connections could carry a command to a remote host.
+	sshDirs := []string{filepath.Join(home, "ssh"), filepath.Join(os.TempDir(), fmt.Sprintf("habakkuk-ssh-%d", os.Getuid()))}
+	for _, name := range a.Cfg.AgentNames() {
+		e := a.Cfg.EgressOf(name)
+		if e == nil {
+			continue
+		}
+		rules, err := egress.ParseRules(e.Allow) // validated at load
+		if err != nil {
+			a.Log.Warn("egress allowlist", "agent", name, "err", err)
+		}
+		out[name] = &egress.Guard{Agent: name, Policy: egress.Policy{Rules: rules, Private: e.Private},
+			Mode: e.EffectiveMode(), Sandbox: a.Cfg.Agents[name].Sandbox, Dir: egress.SocketDir(home, name),
+			Self: self, Hide: egress.DefaultHidden(sshDirs...), Others: dirs, Log: a.Log, OnRefuse: a.egressRefused}
+	}
+	return out
+}
+
+// egressRefused shows a refused connection in the session whose command
+// made it.
+func (a *App) egressRefused(r egress.Refusal) {
+	if r.Session == "" || a.Bus == nil {
+		return
+	}
+	a.Bus.Publish(events.Event{Session: r.Session, Kind: events.Egress, IsError: true,
+		Text: fmt.Sprintf("egress refused %s: %s", net.JoinHostPort(r.Host, strconv.Itoa(r.Port)), r.Reason)})
+}
+
+// relayBinary is the program a docker sandbox runs as its egress relay:
+// relay_binary, or this binary when it is a Linux build.
+func relayBinary(e *config.Egress) string {
+	if e != nil && e.RelayBinary != "" {
+		p := e.RelayBinary
+		if rest, ok := strings.CutPrefix(p, "~/"); ok {
+			if h, err := os.UserHomeDir(); err == nil {
+				p = filepath.Join(h, rest)
+			}
+		}
+		return p
+	}
+	if runtime.GOOS == "linux" {
+		if self, err := os.Executable(); err == nil {
+			return self
+		}
+	}
+	return ""
 }
 
 // unavailable is a remote backend that could not be set up.

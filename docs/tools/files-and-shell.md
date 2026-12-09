@@ -1,6 +1,6 @@
 ---
 title: Files and shell
-description: "The core tools for files, commands, patches and search, plus background processes, Docker and SSH sandboxes, and checkpoints you can roll back to."
+description: "The core tools for files, commands, patches and search, plus background processes, Docker and SSH sandboxes, outbound limits for commands, and checkpoints you can roll back to."
 order: 1
 ---
 
@@ -65,6 +65,67 @@ agents:
 
 The two sandboxes work by driving the `docker` and `ssh` command-line tools, so those have to be on `PATH`. On Windows, a Docker sandbox mounts the workspace at `/workspace`. An agent whose commands run in a sandbox can't use [computer use](computer-use.md), because that happens on this machine. For more, see [Architecture: sandboxes](../reference/architecture.md#sandboxes).
 
+## Outbound limits for commands
+
+`fetch_url` and `view_image` already stay off private addresses, but a command can connect anywhere. An `egress` section limits where an agent's commands may connect: `exec`, background processes and script schedules.
+
+```yaml
+agents:
+  coder:
+    egress:
+      allow: [api.github.com, "*.npmjs.org", "pypi.org:443", files.pythonhosted.org]
+      private: false        # the default
+      mode: enforce         # the default; or proxy
+tools:
+  egress: {allow: ["*"]}    # optional: a default for every agent without its own
+```
+
+Without `egress` (on the agent or in `tools`), commands connect anywhere, as before. With it, connections are refused unless they match the list:
+
+| Entry | Allows |
+|---|---|
+| `api.github.com` | That host, any port |
+| `*.npmjs.org` | Every name under `npmjs.org` (`registry.npmjs.org`, `a.b.npmjs.org`), not `npmjs.org` itself |
+| `pypi.org:443` | That host on port 443 only |
+| `*` or `*:443` | Any public host (on any port, or on 443) |
+| `203.0.113.7`, `[2001:db8::1]:443` | That address |
+
+Loopback, private, link-local, carrier-NAT (`100.64.0.0/10`) and cloud metadata addresses are refused even for an allowed name, unless you set `private: true`. Habakkuk checks the addresses a name resolves to, in every spelling (IPv4-mapped, NAT64 and 6to4 included), so a public name that points inward is refused too. An agent's own section replaces `tools.egress`; `egress: {mode: off}` takes an agent out of the default.
+
+### How it works
+
+Each agent with a limit gets its own proxy inside Habakkuk. Commands get `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (with `NO_PROXY` cleared and `NODE_USE_ENV_PROXY=1` for Node.js), so curl, git over HTTPS, pip, npm, Go and Python programs use it. The proxy resolves names itself, so commands need no DNS. A refused connection gets a `403` with a one-line reason (for HTTPS, curl prints `CONNECT tunnel failed, response 403`), Habakkuk logs it with the agent, host, port and reason, and the conversation that ran the command shows it in `hk chat`, the TUI and the dashboard. The proxy also checks a password it gives each agent's commands, so another agent's commands can't borrow its list.
+
+`mode` decides what stops a program that ignores the proxy variables:
+
+| Where commands run | `mode: enforce` (default) | `mode: proxy` |
+|---|---|---|
+| `sandbox: none` on Linux | **Enforced.** Each command gets its own user, network and mount namespace (no root needed). Its only network is loopback, where a relay forwards to the proxy | Advisory |
+| `sandbox: none` on macOS | **Enforced.** Each command runs under a sandbox profile (`sandbox-exec`) that closes the network except the proxy's loopback port | Advisory |
+| `sandbox: none` on Windows | **Commands are refused**: nothing here can enforce it | Advisory |
+| `sandbox: docker` | **Enforced.** The container has no network; a relay inside it carries connections to the proxy | Advisory: the container keeps its network |
+| `sandbox: ssh` | Not supported: the config is refused | |
+
+Advisory means only the variables are set: a program that ignores them (or a script that unsets them) connects directly. `hk security` and `hk doctor` say which you have.
+
+`enforce` never falls back quietly: when the mechanism isn't available, the command doesn't run and the error says why. `hk doctor` runs a check inside each agent's confinement: that the proxy answers with the agent's password, and, when enforced, that a direct connection and a DNS lookup both fail.
+
+### What to know about each mechanism
+
+**Linux namespaces.** These need unprivileged user namespaces. Most distributions allow them. Ubuntu 23.10 and later restrict them with AppArmor, and the command then fails to start; either allow them (`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or an AppArmor profile for the `habakkuk` binary), use `sandbox: docker`, or set `mode: proxy`. Inside, the command runs as you, but `sudo` and other setuid programs don't work. Each command has its own loopback, so a server one command starts can't be reached from the next one; start and use it in the same command.
+
+A network namespace doesn't cover Unix sockets, which are files. Habakkuk hides the ones it knows could connect for a command: Docker, Podman and containerd sockets, D-Bus and systemd (which can start programs outside the namespace), the name service cache, your runtime folder (`$XDG_RUNTIME_DIR`), tmux, X11, Habakkuk's own SSH connections and other agents' proxy folders. Another local program that accepts requests over a socket elsewhere (for example an SSH connection you share with `ControlMaster`) could still be asked to connect. For a firmer boundary, use `sandbox: docker`.
+
+**macOS sandbox profile.** Apple marks `sandbox-exec` as deprecated but ships it, and it needs no privileges. The profile closes the network, Unix sockets included (so the DNS resolver and the Docker socket are out of reach), except the proxy's port. Commands may still listen on loopback; with `private: true` they may also connect to loopback.
+
+**Docker.** The relay is a Linux build of `habakkuk`, mounted read-only in the container and run with `docker exec`; it carries connections over that exec's input and output, so it works with an engine in a virtual machine (Docker Desktop, OrbStack). On Linux Habakkuk uses its own binary. On macOS and Windows, download the Linux build for your engine's architecture from the release page and set `egress.relay_binary` to its path; without it, commands are refused with that advice. `docker.network: false` and `egress` together are refused, since the container would have no way out at all.
+
+### What it doesn't cover
+
+- Script schedules always run on this machine, so they get the local mechanism even when the agent's commands run in Docker.
+- MCP servers, hooks, plugins' commands, the browser and Habakkuk's own connections (models, channels) are not limited by `egress`.
+- A program that speaks something other than HTTP or a `CONNECT` tunnel through a proxy (plain SSH, raw TCP without proxy support) can't connect under `enforce`.
+
 ## Checkpoints
 
 A checkpoint is a snapshot of the workspace that you can roll back to. Habakkuk takes one before the first call in a turn that may change the workspace. It keeps the snapshot in a shadow git repository in `$HABAKKUK_HOME/checkpoints/<agent>` and never touches the workspace's own `.git`. Checkpoints need `git` on `PATH`.
@@ -89,4 +150,4 @@ agents:
 
 ## Safety guards
 
-Habakkuk refuses to run some commands in every permission mode. These are recursive deletion of `/` or your home, `mkfs`, `dd` onto a disk, fork bombs, and a remote download piped into a shell. `fetch_url` won't fetch loopback, LAN or cloud metadata addresses unless you set `tools.allow_private_urls`. For more, see [Safety guards](../agents/approvals.md#safety-guards).
+Habakkuk refuses to run some commands in every permission mode. These are recursive deletion of `/` or your home, `mkfs`, `dd` onto a disk, fork bombs, and a remote download piped into a shell. `fetch_url` won't fetch loopback, LAN or cloud metadata addresses unless you set `tools.allow_private_urls`, and an `egress` section does the same for commands (see [Outbound limits for commands](#outbound-limits-for-commands)). For more, see [Safety guards](../agents/approvals.md#safety-guards).

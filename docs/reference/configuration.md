@@ -46,7 +46,7 @@ The config file is `$HABAKKUK_HOME/config.yaml`. It's strict YAML, so an unknown
 | `metrics` | `public`: serve `/metrics` without the API token | [Deployment](../deploy/observability.md#metrics-and-traces) |
 | `telemetry` | OTLP traces: `otlp_endpoint`, `headers_env`, `include_content`, `service_name` | [Deployment](../deploy/observability.md#metrics-and-traces) |
 | `logging` | `max_mb`, `backups` for `habakkuk.log` rotation | [Deployment](../deploy/observability.md#metrics-and-traces) |
-| `tools` | `allow_private_urls` for `fetch_url` and A2A | [Tools and approvals](../agents/approvals.md#safety-guards) |
+| `tools` | `allow_private_urls` for `fetch_url` and A2A; `egress`, the default outbound allowlist for every agent's commands | [Tools and approvals](../agents/approvals.md#safety-guards), [Outbound limits](../tools/files-and-shell.md#outbound-limits-for-commands) |
 | `secrets` | `sources` and `refs` for secret managers | [Deployment](../deploy/security.md#secret-managers) |
 
 Plugins you've enabled add MCP servers, skills, hooks and commands to the loaded configuration. They don't change the file. See [Plugins](../tools/plugins.md).
@@ -85,6 +85,7 @@ Plugins you've enabled add MCP servers, skills, hooks and commands to the loaded
 | `web` | `true` | Use the provider's hosted web search and fetch |
 | `compact_at` | 600000 on `anthropic`, else 150000 | Prompt size that triggers compaction; `-1` turns it off |
 | `sandbox` | `none` | `none`, `docker` (with `docker: {image, network, cpus, memory, user}`) or `ssh` (with `ssh: {host, port, user, key_env, workdir}`) |
+| `egress` | `tools.egress`, else none | Where its commands (`exec`, background processes, script schedules) may connect: `allow` (hosts like `api.github.com`, `*.npmjs.org`, `pypi.org:443`, `*`), `private` (default `false`), `mode` (`enforce`, the default, `proxy` or `off`) and `relay_binary` (a Linux build of `habakkuk` for a docker sandbox on macOS or Windows). Sandbox `none` and `docker` only ([outbound limits](../tools/files-and-shell.md#outbound-limits-for-commands)) |
 | `checkpoints` | `true` | Snapshot the workspace before turns change it |
 | `checkpoint_max_mb` | 200 | Skip a snapshot larger than this |
 | `tool_search_over` | 60 | Switch to tool search above this many tools; `-1` turns it off |

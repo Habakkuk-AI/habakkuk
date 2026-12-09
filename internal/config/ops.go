@@ -42,6 +42,10 @@ type ToolSafety struct {
 	// AllowPrivateURLs lets fetch_url reach loopback, private, link-local
 	// and cloud metadata addresses. Off by default (SSRF guard).
 	AllowPrivateURLs bool `yaml:"allow_private_urls"`
+	// Egress is the default outbound allowlist for every agent whose
+	// commands run on this machine or in docker and that has no egress
+	// section of its own (egress.go). Nil leaves them unlimited.
+	Egress *Egress `yaml:"egress"`
 }
 
 // Secrets resolves credential variables from secret managers. Refs maps a

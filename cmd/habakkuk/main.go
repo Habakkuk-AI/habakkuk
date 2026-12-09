@@ -34,6 +34,7 @@ import (
 	"github.com/habakkuk-ai/habakkuk/internal/ops/logs"
 	"github.com/habakkuk-ai/habakkuk/internal/protocols/mcp"
 	"github.com/habakkuk-ai/habakkuk/internal/tools"
+	"github.com/habakkuk-ai/habakkuk/internal/tools/egress"
 	"github.com/habakkuk-ai/habakkuk/internal/work/schedule"
 )
 
@@ -171,6 +172,11 @@ Usage:
 `
 
 func main() {
+	// The egress jail, relay and check run as this binary, before anything
+	// else (no config, no remotes).
+	if len(os.Args) > 1 && os.Args[1] == egress.HelperArg {
+		os.Exit(egress.Main(os.Args[2:]))
+	}
 	argv, code, done := dispatchRemote(os.Args[1:], remoteStdio(), os.Getenv)
 	if done {
 		os.Exit(code)
@@ -516,7 +522,7 @@ func streamTurn(ctx context.Context, evs <-chan events.Event, w io.Writer) error
 					color = "31"
 				}
 				fmt.Fprintf(w, "\n\033[%sm  %s\033[0m\n", color, e.Text)
-			case events.Retry, events.Review:
+			case events.Retry, events.Review, events.Egress:
 				fmt.Fprintf(w, "\n\033[33m[%s]\033[0m\n", e.Text)
 			case events.TurnDone:
 				fmt.Fprintln(w)
@@ -920,6 +926,7 @@ func doctor(ctx context.Context, home string) error {
 		}
 	}
 	problems += computerDoctor(cfg, os.Stdout)
+	problems += egressDoctor(ctx, a, os.Stdout)
 	problems += permissionsDoctor(home, cfg, os.Stdout)
 	problems += serviceDoctor(defaultRepairEnv(home), os.Stdout)
 	problems += cutoverDoctor(ctx, home, os.Stdout)

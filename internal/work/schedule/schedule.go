@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -305,6 +306,9 @@ type Scheduler struct {
 	// Secrets returns extra environment for scripts ($HABAKKUK_HOME/.env);
 	// the process environment wins over it.
 	Secrets func() map[string]string
+	// Wrap prepares a script's command for its agent (the egress limit);
+	// an error stops the run. Nil runs scripts as they are.
+	Wrap func(ctx context.Context, agent string, cmd *exec.Cmd) error
 	// OnFailure hears about a failed run: each prompt run whose turn
 	// failed, and a script's first failure in a row. Nil is none.
 	OnFailure func(id, name, status string)

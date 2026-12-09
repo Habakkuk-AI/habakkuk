@@ -27,7 +27,11 @@ const (
 // failed script is recorded, not retried; the chat hears about it once, when
 // the failure streak reaches failNotice.
 func (s *Scheduler) handleScript(ctx context.Context, j *jobs.Job, sc *Schedule) (string, error) {
-	res := runScript(ctx, sc.Command, s.workdir(sc), s.scriptEnv(sc), sc.Timeout)
+	var wrap func(*exec.Cmd) error
+	if s.Wrap != nil {
+		wrap = func(cmd *exec.Cmd) error { return s.Wrap(ctx, sc.Agent, cmd) }
+	}
+	res := runScript(ctx, sc.Command, s.workdir(sc), s.scriptEnv(sc), sc.Timeout, wrap)
 	if ctx.Err() != nil {
 		return "", ctx.Err() // shutdown or lease lost: not the script's fault
 	}
@@ -147,7 +151,10 @@ type scriptResult struct {
 // runScript runs command with /bin/sh (PowerShell on Windows) in its own
 // process group, so a timeout kills everything it started, not just the
 // shell.
-func runScript(ctx context.Context, command, dir string, env []string, timeout time.Duration) scriptResult {
+//
+// wrap, when set, prepares the command for the agent's egress limit; if it
+// fails the script does not run.
+func runScript(ctx context.Context, command, dir string, env []string, timeout time.Duration, wrap func(*exec.Cmd) error) scriptResult {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
@@ -159,6 +166,11 @@ func runScript(ctx context.Context, command, dir string, env []string, timeout t
 		cmd.Env = append(env, "PWD="+dir) // the last value of a key wins
 	}
 	platform.KillGroupOnCancel(cmd)
+	if wrap != nil {
+		if err := wrap(cmd); err != nil {
+			return scriptResult{err: err}
+		}
+	}
 	cmd.WaitDelay = 2 * time.Second
 	stdout, stderr := &capped{max: outputCap}, &capped{max: outputCap, tail: true}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

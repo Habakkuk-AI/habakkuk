@@ -56,6 +56,20 @@ func localShell() string {
 	return "bash"
 }
 
+type sessionKey struct{}
+
+// WithSession records the session a command runs for, so a backend can
+// tell its egress proxy which session to report refused connections to.
+func WithSession(ctx context.Context, session string) context.Context {
+	return context.WithValue(ctx, sessionKey{}, session)
+}
+
+// SessionFrom is the session WithSession recorded, or "".
+func SessionFrom(ctx context.Context) string {
+	s, _ := ctx.Value(sessionKey{}).(string)
+	return s
+}
+
 func backendOf(env *Env) Backend {
 	if env.Backend != nil {
 		return env.Backend
@@ -182,6 +196,7 @@ func (execTool) Run(ctx context.Context, env *Env, input json.RawMessage) (strin
 		return "", errors.New("command is empty")
 	}
 	dir := env.Resolve(in.Cwd)
+	ctx = WithSession(ctx, env.Session)
 	if in.Background {
 		if env.Procs == nil {
 			return "", errors.New("background processes are not available here")

@@ -92,3 +92,71 @@ func TestSandboxValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestEgressConfig(t *testing.T) {
+	cfg, err := Parse([]byte(agentConfig(`    egress:
+      allow: [api.github.com, "*.npmjs.org", "pypi.org:443"]
+  builder:
+    model: anthropic/m
+    sandbox: docker
+  remote:
+    model: anthropic/m
+    sandbox: ssh
+    ssh: {host: build.example.com, workdir: /srv}
+  free:
+    model: anthropic/m
+    egress: {mode: "off"}
+tools:
+  egress: {allow: ["*"], mode: proxy}
+`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := cfg.EgressOf("habakkuk")
+	if e == nil || e.EffectiveMode() != "enforce" || len(e.Allow) != 3 || e.Private {
+		t.Fatalf("agent egress: %+v", e)
+	}
+	if d := cfg.EgressOf("builder"); d == nil || d.EffectiveMode() != "proxy" || d.Allow[0] != "*" {
+		t.Errorf("the install-wide default should apply to a docker agent: %+v", d)
+	}
+	if cfg.EgressOf("remote") != nil {
+		t.Error("the default must not apply to an ssh sandbox")
+	}
+	if cfg.EgressOf("free") != nil {
+		t.Error("mode off opts out of the default")
+	}
+	if cfg.EgressOf("nobody") != nil {
+		t.Error("unknown agent")
+	}
+	plain, _ := Parse([]byte(agentConfig("")))
+	if plain.EgressOf("habakkuk") != nil {
+		t.Error("no egress setting must mean no limit")
+	}
+}
+
+func TestEgressValidation(t *testing.T) {
+	for _, c := range []struct{ extra, want string }{
+		{"    egress: {allow: [\"https://api.github.com\"]}\n", "without a scheme or path"},
+		{"    egress: {allow: [\"pypi.org:99999\"]}\n", "from 1 to 65535"},
+		{"    egress: {allow: [\"a*.example.com\"]}\n", "wildcard"},
+		{"    egress: {mode: strict}\n", `egress mode "strict" must be enforce, proxy or off`},
+		{"    sandbox: ssh\n    ssh: {host: h, workdir: /w}\n    egress: {allow: [x.com]}\n", "egress applies only to sandbox none and docker"},
+		{"    sandbox: docker\n    docker: {network: false}\n    egress: {allow: [x.com]}\n", "network: false already cuts the container off"},
+		{"tools:\n  egress: {allow: [\"bad host\"]}\n", "tools: egress allow"},
+	} {
+		_, err := Parse([]byte(agentConfig(c.extra)))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: got %v, want %q", c.extra, err, c.want)
+		}
+	}
+	// An ssh agent may say mode: off, and network: false is fine without egress.
+	for _, ok := range []string{
+		"    sandbox: ssh\n    ssh: {host: h, workdir: /w}\n    egress: {mode: \"off\"}\n",
+		"    sandbox: docker\n    docker: {network: false}\n",
+		"    egress: {allow: []}\n",
+	} {
+		if _, err := Parse([]byte(agentConfig(ok))); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+}
