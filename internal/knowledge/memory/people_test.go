@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,8 @@ func TestPeopleRecordsAndSessions(t *testing.T) {
 	if !list[2].FirstSeen.Equal(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)) || !list[2].LastSeen.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("Bea seen %v to %v", list[2].FirstSeen, list[2].LastSeen)
 	}
-	if fi, err := os.Stat(filepath.Join(people.Dir(s.AgentDir("ann"), bea.Key), personFile)); err != nil || fi.Mode().Perm() != 0o600 {
+	// Private to the owner; Windows has no Unix file modes to check.
+	if fi, err := os.Stat(filepath.Join(people.Dir(s.AgentDir("ann"), bea.Key), personFile)); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("person.json: %v %v", fi, err)
 	}
 	if p, err := s.FindPerson("ann", bea.Key[:len("slack-u-bea")]); err != nil || p.Key != bea.Key {
