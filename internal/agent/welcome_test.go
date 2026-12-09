@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,9 +29,15 @@ func TestKeepWelcomeAfterSetupNamesTheAgent(t *testing.T) {
 		t.Fatal("the welcome ran more than once")
 	}
 	prompt := BuildSystemPrompt("habakkuk", dir, "/ws", Snapshot{Onboarding: true})
-	for _, want := range []string{"introduce yourself as Nova", "- Name: Nova", "- Name: Ada"} {
+	for _, want := range []string{"introduce yourself as Nova", "- Name: Nova"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q", want)
 		}
+	}
+	// The name setup recorded reaches the owner's turns with their profile.
+	var b strings.Builder
+	writePersonProfile(&b, dir, PersonFrom(context.Background()), true)
+	if !strings.Contains(b.String(), "- Name: Ada") {
+		t.Errorf("the owner's turns lack their profile: %q", b.String())
 	}
 }

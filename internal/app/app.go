@@ -285,11 +285,13 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 		return nil, err
 	}
 	a.wireMemory()
+	a.wirePeople()
 	a.openDash()
 	return a, nil
 }
 
-// here is the reply address of the chat a session belongs to, if any.
+// here is the reply address of the chat a session belongs to, if any, for
+// a schedule made in that chat.
 func (a *App) here(ctx context.Context, sessionID string) json.RawMessage {
 	if a.Gateway == nil {
 		return nil
@@ -300,6 +302,12 @@ func (a *App) here(ctx context.Context, sessionID string) json.RawMessage {
 	}
 	addr := conv.Address
 	addr.ReplyTo = ""
+	// A schedule a guest makes keeps who made it, so its runs use their
+	// profile and never the owner's. The owner's schedules name nobody:
+	// they run as the owner's, as before.
+	if p := agent.PersonFrom(ctx); !p.Owner && p.ID != "" {
+		addr.Sender, addr.SenderName = p.ID, p.Name
+	}
 	out, _ := json.Marshal(addr)
 	return out
 }

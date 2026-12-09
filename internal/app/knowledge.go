@@ -198,12 +198,15 @@ func (a *App) MemoryLoop(ctx context.Context) {
 // wireMemory gives chats /remember and /forget.
 func (a *App) wireMemory() {
 	if a.Gateway != nil {
-		a.Gateway.Memory = memoryCommands{a.Memory}
+		a.Gateway.Memory = memoryCommands{a.Memory, a.Cfg}
 	}
 }
 
 // memoryCommands implements channel.MemoryCommands.
-type memoryCommands struct{ mem *memory.Store }
+type memoryCommands struct {
+	mem *memory.Store
+	cfg *config.Config
+}
 
 // Remember saves the user's words as a new note titled by its first words;
 // it never replaces an existing note.

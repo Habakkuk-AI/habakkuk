@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/core/jobs"
 	"github.com/habakkuk-ai/habakkuk/internal/core/session"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory"
@@ -194,6 +195,18 @@ type Op struct {
 	Mode      string   `json:"mode,omitempty"`
 	Untrusted bool     `json:"untrusted,omitempty"`
 	Session   string   `json:"session,omitempty"`
+	// Person is the key of the person whose profile a profile change
+	// edits; "" (plans stored before profiles were per person) and
+	// people.OwnerKey are the owner's USER.md.
+	Person string `json:"person,omitempty"`
+}
+
+// person is whose profile a profile change edits.
+func (op Op) person() people.Person {
+	if op.Person == "" || op.Person == people.OwnerKey {
+		return people.Owner()
+	}
+	return people.Person{Key: op.Person}
 }
 
 type run struct {
@@ -360,7 +373,7 @@ func (c *Consolidator) apply(ctx context.Context, agent string, op Op) error {
 		}
 		return nil
 	case "profile":
-		_, err := c.Mem.UpdateProfile(ctx, agent, op.Section, op.Content, op.Mode)
+		_, err := c.Mem.UpdateProfileOf(ctx, agent, op.person(), op.Section, op.Content, op.Mode)
 		return err
 	case "archive":
 		for _, slug := range op.Slugs {
@@ -379,8 +392,8 @@ func (c *Consolidator) apply(ctx context.Context, agent string, op Op) error {
 func (c *Consolidator) pinnedBy(ctx context.Context, agent string, op Op) string {
 	switch op.Op {
 	case "profile":
-		if c.Mem.ProfilePinned(ctx, agent) {
-			return "USER.md"
+		if p := op.person(); c.Mem.ProfilePinnedOf(ctx, agent, p) {
+			return people.ProfileName(p)
 		}
 		return ""
 	case "save", "merge":
@@ -414,6 +427,10 @@ func describe(ops []Op) string {
 		case "merge":
 			parts = append(parts, fmt.Sprintf("merged %s into %q", strings.Join(op.Slugs, ", "), op.Title))
 		case "profile":
+			if op.Person != "" && op.Person != people.OwnerKey {
+				parts = append(parts, fmt.Sprintf("profile of %s %q (%s)", op.Person, op.Section, op.Mode))
+				break
+			}
 			parts = append(parts, fmt.Sprintf("profile %q (%s)", op.Section, op.Mode))
 		case "archive":
 			parts = append(parts, "archived "+strings.Join(op.Slugs, ", "))
@@ -466,6 +483,9 @@ func (c *Consolidator) prune(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM reviews WHERE at < ?`, cutoff); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM session_people WHERE last < ?`, cutoff); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM embeddings WHERE used < ?

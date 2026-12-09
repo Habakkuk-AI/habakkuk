@@ -207,6 +207,15 @@ type Runner struct {
 	// Policy sets each turn's tool policy from its origin (policy.go); nil
 	// leaves every turn the local policy.
 	Policy PolicyFunc
+	// Person says who each turn speaks with (person.go); nil makes every
+	// turn the owner's, except a guest's, which has no person.
+	Person PersonFunc
+	// PersonSeen records that a person spoke in a session, for the
+	// people list and the memory review's attribution; nil records nothing.
+	PersonSeen func(ctx context.Context, agent, sessionID string, p Person)
+	// SharedNotes lists the shared notes for the owner's turns, newest
+	// first, with how many there are; nil means none.
+	SharedNotes func(ctx context.Context) ([]MemoryRef, int)
 
 	approvers sync.Map // session id -> tools.Approver
 	trust     sync.Map // turn job id -> func() bool while it runs, true after if it ended untrusted (Untrusted)
@@ -410,6 +419,8 @@ type turn struct {
 	onFast     bool
 	mainChain  []llm.Target
 	sub        *SubturnSpec // a delegated task's options, or nil
+	// person is who the turn speaks with (person.go), set with its policy.
+	person Person
 	// info says what started the turn (TurnInfo): whether approval rules
 	// may answer for it, and whether it starts tainted.
 	info  TurnInfo
@@ -492,6 +503,7 @@ func (t *turn) run(userText string, media []Attachment) error {
 	// (the loop guard's timing).
 	env.Approver, env.Reviewer = tools.TimedApprover(env.Approver), tools.TimedReviewer(env.Reviewer)
 	t.applyPolicy(env)
+	t.resolvePerson(env)
 	if t.info.Tainted {
 		env.Taint.Mark()
 	}
@@ -510,7 +522,10 @@ func (t *turn) run(userText string, media []Attachment) error {
 	}
 	specs := t.toolSpecs()
 
-	system, effort := t.r.system(t.ctx, t.sess.SystemPrompt, t.sess.ID), t.r.effort(t.ctx, t.spec, t.sess.ID)
+	system, effort := t.r.system(t.ctx, stripProfile(t.sess.SystemPrompt), t.sess.ID), t.r.effort(t.ctx, t.spec, t.sess.ID)
+	if extra := t.personPrompt(); extra != "" {
+		system += "\n\n" + extra
+	}
 	if len(pending) > 0 {
 		system += "\n\n" + pendingNote(pending)
 	}

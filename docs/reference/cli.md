@@ -97,10 +97,13 @@ hk sessions search [-agent A] QUERY
 hk sessions archive|unarchive|rm [-y] ID...
                                     hide, restore or delete sessions; sessions archived lists them
 hk show SESSION                     print a transcript
-hk memory [-agent A] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile | log]
+hk memory [-agent A] [search QUERY | show SLUG | forget SLUG | trust SLUG [yes|no] | profile [-person KEY] | people | log]
+hk memory shared [search QUERY | show SLUG | add [-tags a,b] TITLE [TEXT] | rm SLUG]
 hk memory history [-agent A] [-file NAME] [-since 7d] | diff ID | restore ID [-after] | pin|unpin NOTE
                                     list, search, read, remove or vouch for an agent's memories;
-                                    print its user profile or the background review log;
+                                    print a profile (the owner's, or a person's), the people it
+                                    keeps profiles of, or the background review log; manage the
+                                    read-only shared notes every agent sees;
                                     list, diff and undo changes to memory, profile, identity
                                     and skills; pin what background jobs must not rewrite
 hk retro [-agent A] [-days N] [-dry-run]
@@ -219,6 +222,7 @@ You can send these in every chat channel, in the web chat and in `hk chat`. Send
 | `/whoami` | Who you are to the bot, and where you are talking |
 | `/agents`, `/agent <name>\|default` | List agents; switch this conversation to another (`/agent default` goes back) |
 | `/remember <text>`, `/forget <what>` | Save a memory word for word; remove one |
+| `/profile` | What the agent keeps about you, in a one-to-one chat (guests see only their own) |
 | `/memory`, `/undo-memory <id>` | The latest changes to memory, profile, identity and skills; undo one |
 | `/retro`, `/retro apply N [N...]`, `/retro reject N` | Look back over the agent's last week now; approve or reject the latest retro's proposals (owner only) |
 | `/skills`, `/<skill-name> [request]`, `/skill NAME [request]`, `/learn <topic, URL or path>` | List skills, run one (each skill is a command of its own), or have the agent write a new one |

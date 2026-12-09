@@ -67,6 +67,41 @@ func (g *Gateway) memoryAgent(ctx context.Context, c *Call) string {
 	return agentName
 }
 
+// ProfileCommands backs /profile. A MemoryCommands that also implements it
+// gets it.
+type ProfileCommands interface {
+	// SenderProfile is the profile the agent keeps of whoever sent a
+	// message, from the address the message's turn would carry as its
+	// origin (Address.From): the owner's USER.md, or that person's own.
+	SenderProfile(ctx context.Context, agent string, from Address) (string, error)
+}
+
+// /profile
+
+// cmdProfile shows the sender the profile the agent keeps of them. Only in
+// a one-to-one chat: in a group everyone would read it.
+func (g *Gateway) cmdProfile(ctx context.Context, c *Call) {
+	p, ok := g.Memory.(ProfileCommands)
+	if !ok {
+		c.Reply(c.T("memory.unavailable"))
+		return
+	}
+	if c.Msg.Account != "" && !c.Msg.Direct {
+		c.Reply("/profile works only in a one-to-one chat with me, so your profile isn't shown to everyone here.")
+		return
+	}
+	from := c.To
+	if c.Msg.Account != "" {
+		from = from.From(c.Msg, g.owner(ctx, c.Channel, c.Msg))
+	}
+	out, err := p.SenderProfile(ctx, g.memoryAgent(ctx, c), from)
+	if err != nil {
+		c.Reply("Couldn't read your profile: " + err.Error())
+		return
+	}
+	c.Reply(out)
+}
+
 // MemoryHistoryCommands backs /memory and /undo-memory. A MemoryCommands
 // that also implements it gets them.
 type MemoryHistoryCommands interface {

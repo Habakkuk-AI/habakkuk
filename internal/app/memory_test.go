@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent"
 	"github.com/habakkuk-ai/habakkuk/internal/config"
 	"github.com/habakkuk-ai/habakkuk/internal/core/store"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory/consolidate"
@@ -71,7 +73,7 @@ func TestMemoryReviewWiring(t *testing.T) {
 func TestRememberAndForgetBackend(t *testing.T) {
 	ctx := context.Background()
 	a := openWithMemory(t, "")
-	m := memoryCommands{a.Memory}
+	m := memoryCommands{mem: a.Memory, cfg: a.Cfg}
 	out, err := m.Remember(ctx, "habakkuk", "ses_1", "My passport is in the blue folder, top drawer.\nRenewal due 2028.")
 	if err != nil || !strings.Contains(out, "my-passport-is-in-the-blue-folder-top") {
 		t.Fatalf("remember: %q %v", out, err)
@@ -107,18 +109,33 @@ func TestRememberAndForgetBackend(t *testing.T) {
 	}
 }
 
-func TestProfileInNewSessionPrompt(t *testing.T) {
+// The owner's profile reaches every turn of theirs, not the session's frozen
+// prompt, which holds nobody's.
+func TestProfileInTheOwnersTurns(t *testing.T) {
 	ctx := context.Background()
 	a := openWithMemory(t, "")
 	if _, err := a.Memory.UpdateProfile(ctx, "habakkuk", "Basics", "- Name: Ade", "append"); err != nil {
 		t.Fatal(err)
 	}
+	model := &profileModel{}
+	a.Runner.Models = model
 	sess, err := a.Runner.NewSession(ctx, "habakkuk")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sess.SystemPrompt, "# About the user") || !strings.Contains(sess.SystemPrompt, "<user_profile>\n## Basics\n\n- Name: Ade\n</user_profile>") {
-		t.Fatalf("prompt:\n%s", sess.SystemPrompt)
+	if strings.Contains(sess.SystemPrompt, "Name: Ade") {
+		t.Fatalf("profile frozen into the session:\n%s", sess.SystemPrompt)
+	}
+	id, _ := a.Runner.SubmitTyped(ctx, sess.ID, "hi")
+	j, _ := a.Queue.Claim(ctx, "w", time.Minute, agent.KindTurn)
+	if j == nil || j.ID != id {
+		t.Fatalf("claim %v", j)
+	}
+	if _, err := a.Runner.HandleTurn(ctx, j, "w"); err != nil {
+		t.Fatal(err)
+	}
+	if p := model.last(); !strings.Contains(p, "# About the user") || !strings.Contains(p, "<user_profile>\n## Basics\n\n- Name: Ade\n</user_profile>") {
+		t.Fatalf("prompt:\n%s", p)
 	}
 	if _, err := os.Stat(a.Memory.ProfilePath("habakkuk")); err != nil {
 		t.Fatal(err)

@@ -9,12 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory/history"
 )
 
 // The user profile is agents/<agent>/USER.md: durable facts and preferences
-// about the user, in "## Section" blocks, that go into every new session's
-// system prompt. It is kept short (MaxProfile) so it never crowds the
+// about the owner, in "## Section" blocks, that go into the prompt of every
+// turn the owner sends. Everyone else the agent talks to has a profile of
+// their own, agents/<agent>/people/<key>/USER.md, in the same format
+// (people.go). A profile is kept short (MaxProfile) so it never crowds the
 // prompt, and it is edited one section at a time so a change cannot clobber
 // the rest.
 
@@ -40,12 +43,44 @@ func (s *Store) AgentDir(agent string) string {
 	return filepath.Join(s.home, "agents", agent)
 }
 
-// Profile reads an agent's USER.md; "" when there is none.
+// Profile reads an agent's USER.md, its owner's profile; "" when there is
+// none.
 func (s *Store) Profile(agent string) (string, error) {
+	return s.ProfileOf(agent, people.Owner())
+}
+
+// ErrNoPerson is returned for a turn with no person to keep a profile of:
+// a guest's turn with no sender behind it.
+var ErrNoPerson = errors.New("nobody this agent can keep a profile for sent this message, so there is no profile to read or change")
+
+// profileTarget is where p's profile lives in an agent's folder.
+func (s *Store) profileTarget(agent string, p people.Person) (history.Target, error) {
 	if _, err := s.dir(agent); err != nil {
+		return history.Target{}, err
+	}
+	switch {
+	case p.Owner:
+		return history.ProfileTarget(s.home, agent), nil
+	case people.ValidKey(p.Key):
+		return history.PersonProfileTarget(s.home, agent, p.Key), nil
+	}
+	return history.Target{}, ErrNoPerson
+}
+
+// ProfilePathOf is the file of p's profile: USER.md for the owner,
+// people/<key>/USER.md for anyone else.
+func (s *Store) ProfilePathOf(agent string, p people.Person) (string, error) {
+	t, err := s.profileTarget(agent, p)
+	return t.Path, err
+}
+
+// ProfileOf reads the profile an agent keeps of p; "" when there is none.
+func (s *Store) ProfileOf(agent string, p people.Person) (string, error) {
+	t, err := s.profileTarget(agent, p)
+	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(s.ProfilePath(agent))
+	data, err := os.ReadFile(t.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -102,6 +137,12 @@ func formatProfile(secs []section) string {
 // same update applied twice is applied once. Content that looks like a
 // secret, and a profile that would grow past MaxProfile, are refused.
 func (s *Store) UpdateProfile(ctx context.Context, agent, name, content, mode string) (string, error) {
+	return s.UpdateProfileOf(ctx, agent, people.Owner(), name, content, mode)
+}
+
+// UpdateProfileOf is UpdateProfile for the profile an agent keeps of p,
+// under the same rules.
+func (s *Store) UpdateProfileOf(ctx context.Context, agent string, p people.Person, name, content, mode string) (string, error) {
 	name = strings.Join(strings.Fields(strings.TrimLeft(name, "# ")), " ")
 	content = strings.TrimSpace(content)
 	switch {
@@ -123,12 +164,13 @@ func (s *Store) UpdateProfile(ctx context.Context, agent, name, content, mode st
 	if err := CheckSecrets(name + "\n" + content); err != nil {
 		return "", err
 	}
-	if _, err := s.dir(agent); err != nil {
+	target, err := s.profileTarget(agent, p)
+	if err != nil {
 		return "", err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	old, err := s.Profile(agent)
+	old, err := s.ProfileOf(agent, p)
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +203,7 @@ func (s *Store) UpdateProfile(ctx context.Context, agent, name, content, mode st
 	if len(text) > MaxProfile {
 		return old, fmt.Errorf("the profile would be %d bytes; it is capped at %d. Shorten or remove a section first", len(text), MaxProfile)
 	}
-	if err := s.writeTracked(ctx, history.ProfileTarget(s.home, agent), []byte(text)); err != nil {
+	if err := s.writeTracked(ctx, target, []byte(text)); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(text), nil

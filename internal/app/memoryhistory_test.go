@@ -21,7 +21,7 @@ func TestMemoryHistoryWiring(t *testing.T) {
 	if a.Cfg.Memory.HistoryRetention() != 30*24*time.Hour {
 		t.Fatalf("retention %v", a.Cfg.Memory.HistoryRetention())
 	}
-	m := memoryCommands{a.Memory}
+	m := memoryCommands{mem: a.Memory, cfg: a.Cfg}
 	if out, _ := m.MemoryHistory(ctx, "habakkuk"); out != "No memory changes recorded yet." {
 		t.Fatalf("empty history: %q", out)
 	}

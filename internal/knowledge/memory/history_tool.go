@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent/people"
 	"github.com/habakkuk-ai/habakkuk/internal/core/frontmatter"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/hub"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory/history"
@@ -25,7 +26,7 @@ func (historyTool) Risk() tools.Risk { return tools.RiskRead }
 func (historyTool) Spec() llm.ToolSpec {
 	return llm.ToolSpec{
 		Name: "memory_history",
-		Description: "List recent changes to what you remember (memory notes, the user profile USER.md, your IDENTITY.md and your own skills): " +
+		Description: "List recent changes to what you remember (memory notes, the profiles you keep of your owner (USER.md) and of other people, your IDENTITY.md and your own skills): " +
 			"who made each (you through a tool, the user, the background review, the skills curator, or a hand edit), when, and its change id. " +
 			"Give id to see one change as a diff. Use it to answer questions like \"what did you change in my profile?\". " +
 			"The user can undo a change with /undo-memory <id>.",
@@ -53,7 +54,7 @@ func (t historyTool) Run(ctx context.Context, env *tools.Env, input json.RawMess
 	}
 	if strings.TrimSpace(in.ID) != "" {
 		c, err := h.Get(ctx, in.ID)
-		if err != nil || c.Agent != env.Agent {
+		if err != nil || c.Agent != env.Agent || !visibleChange(ctx, env, c) {
 			return "", fmt.Errorf("no change %s in your memory history", in.ID)
 		}
 		d, err := h.Diff(ctx, c)
@@ -89,14 +90,27 @@ func (t historyTool) Run(ctx context.Context, env *tools.Env, input json.RawMess
 	if err != nil {
 		return "", err
 	}
-	if len(cs) == 0 {
-		return "no changes recorded", nil
-	}
 	var b strings.Builder
 	for _, c := range cs {
-		b.WriteString(c.Describe() + "\n")
+		if visibleChange(ctx, env, c) {
+			b.WriteString(c.Describe() + "\n")
+		}
+	}
+	if b.Len() == 0 {
+		return "no changes recorded", nil
 	}
 	return b.String(), nil
+}
+
+// visibleChange reports whether the turn may see a change: a guest sees
+// changes to their own profile and none to anyone else's, the owner's
+// USER.md included.
+func visibleChange(ctx context.Context, env *tools.Env, c history.Change) bool {
+	if c.Kind != history.KindProfile || !isGuest(env) {
+		return true
+	}
+	p := personOf(ctx, env)
+	return p.HasProfile() && c.Name == people.ProfileName(p)
 }
 
 // untrustedFile reports a change to a file whose content came from

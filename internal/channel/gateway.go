@@ -205,12 +205,7 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 		text = strings.TrimSpace(q + "\n" + text)
 	}
 	media := g.ingest(ctx, conv.Agent, m.Attachments)
-	from := to
-	from.Trust = TrustGuest
-	if owner {
-		from.Trust = TrustOwner
-	}
-	origin, _ := json.Marshal(from)
+	origin, _ := json.Marshal(to.From(m, owner))
 	if _, err := g.Runner.SubmitTurn(ctx, agent.Turn{
 		ID: TurnID(m), Session: conv.SessionID, Text: text, Media: media, Origin: origin, Typed: g.typed(m, owner),
 	}); err != nil {

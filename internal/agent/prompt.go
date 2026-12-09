@@ -21,16 +21,18 @@ How you work:
 // context window.
 const maxFileChars = 40000
 
-// maxProfileChars caps USER.md in the prompt; the profile tools keep the
+// maxProfileChars caps a profile in the prompt; the profile tools keep the
 // file itself under this size, so only a hand edit can be cut.
 const maxProfileChars = 6000
 
-const profileTools = `Keep it to durable facts and preferences the user has told you, and keep it short: when you learn one, update the section with user_profile_update (details belong in memory notes). It is a snapshot from the start of this session; user_profile_read shows the current file.`
+const profileTools = `Keep it to durable facts and preferences this person has told you, and keep it short: when you learn one, update the section with user_profile_update (details belong in memory notes). The profile tools act on this person's profile only. It is a copy from the start of this turn; user_profile_read shows the current file.`
 
 // BuildSystemPrompt assembles an agent's system prompt from its directory:
-// SOUL.md (identity and personality), AGENTS.md (standing instructions), the
-// workspace's project instruction files in snap and USER.md (the user
-// profile), then the memory and skill listings in snap. It is computed once per session
+// SOUL.md (identity and personality), AGENTS.md (standing instructions) and
+// the workspace's project instruction files in snap, then the memory and
+// skill listings in snap. The profile of the person who sent a message is
+// not part of it: each turn adds its sender's (person.go), since in a
+// shared chat that is not always the same person. It is computed once per session
 // and frozen, so it must not contain anything that changes between turns (no
 // clock, no counters), and the same inputs always give the same bytes.
 func BuildSystemPrompt(agentName, agentDir, workspace string, snap Snapshot) string {
@@ -52,7 +54,6 @@ func BuildSystemPrompt(agentName, agentDir, workspace string, snap Snapshot) str
 		b.WriteString(agents)
 	}
 	writeProjectFiles(&b, snap.Project)
-	writeProfile(&b, agentDir, snap)
 	writeMemory(&b, snap)
 	writeSkills(&b, snap)
 	if snap.Onboarding {
@@ -97,30 +98,6 @@ This is your first conversation with the person you work for, and nobody has int
 4. End with three quick questions in one short list: what they would like you to call them; whether to keep the name %[1]s or call you something else, and how they like you to talk (brief or detailed, casual or formal); and where they are, so times and reminders use their time zone.
 
 When they answer, save it: %[2]s with your name (keep %[1]s if they did not pick another) and the manner they asked for, %[3]s. Then confirm in one line what you saved, tell them they can change any of it just by asking, and suggest one concrete thing to start with. If they skip the questions, do not ask again: help with what they asked, and save what you learn as it comes up.`, name, identityToolName, save)
-}
-
-// writeProfile adds USER.md, the agent's profile of the user.
-func writeProfile(b *strings.Builder, agentDir string, snap Snapshot) {
-	data, err := os.ReadFile(filepath.Join(agentDir, "USER.md"))
-	profile := strings.TrimSpace(string(data))
-	if err != nil || profile == "" {
-		if snap.Memory {
-			b.WriteString("\n\n# About the user\n\nYou have no profile of the user yet. " + profileTools)
-		}
-		return
-	}
-	b.WriteString("\n\n# About the user\n\nYour profile of the user (USER.md).")
-	if snap.Memory {
-		b.WriteString(" " + profileTools)
-	}
-	if len(profile) > maxProfileChars {
-		cut := maxProfileChars
-		for cut > 0 && (profile[cut]&0xC0) == 0x80 {
-			cut--
-		}
-		profile = profile[:cut] + "\n[the rest of USER.md is cut; it is longer than the profile should be]"
-	}
-	b.WriteString("\n\n<user_profile>\n" + profile + "\n</user_profile>")
 }
 
 func readCapped(path string) string {
