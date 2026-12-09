@@ -82,6 +82,8 @@ Usage:
   hk mcp add NAME [param=value] add a catalog server to config.yaml
   hk mcp login [-device] NAME         sign in to a remote MCP server that uses OAuth (auth: oauth)
   hk mcp logout NAME                  forget that sign-in
+  hk mcp people NAME                  who connected their own account to NAME (accounts: person)
+  hk mcp disconnect NAME -person KEY  forget a person's own sign-in to NAME and revoke it
   hk acp [-agent A]                   be a coding agent for an editor (Agent Client Protocol on stdio)
   hk send -to CHANNEL:CHAT [-file PATH] TEXT
                                     queue a message or file to a chat without running a turn
@@ -242,6 +244,10 @@ func main() {
 			err = mcpLoginCmd(ctx, home, args[1:])
 		} else if len(args) > 0 && args[0] == "logout" {
 			err = mcpLogoutCmd(ctx, home, args[1:])
+		} else if len(args) > 0 && args[0] == "people" {
+			err = mcpPeopleCmd(home, args[1:])
+		} else if len(args) > 0 && args[0] == "disconnect" {
+			err = mcpDisconnectCmd(ctx, home, args[1:])
 		} else {
 			err = mcpCmd(ctx, home)
 		}
@@ -913,6 +919,8 @@ func doctor(ctx context.Context, home string) error {
 		case len(missing) > 0:
 			fmt.Printf("mcp %s: MISSING %s; fix: add it to %s\n", name, strings.Join(missing, ", "), filepath.Join(home, ".env"))
 			problems++
+		case m.PerPerson() && !hasMCPLogin(a, name):
+			fmt.Printf("mcp %s: each person signs in with their own account; you have not (hk mcp login %s), so its tools are listed once someone connects\n", name, name)
 		case m.Auth == "oauth" && !hasMCPLogin(a, name):
 			fmt.Printf("mcp %s: not signed in; run hk mcp login %s\n", name, name)
 			problems++
@@ -922,6 +930,7 @@ func doctor(ctx context.Context, home string) error {
 			fmt.Printf("mcp %s: credentials present (test the connection with hk mcp)\n", name)
 		}
 	}
+	problems += peopleSignInDoctor(cfg, os.Stdout)
 	problems += computerDoctor(cfg, os.Stdout)
 	problems += permissionsDoctor(home, cfg, os.Stdout)
 	problems += serviceDoctor(defaultRepairEnv(home), os.Stdout)

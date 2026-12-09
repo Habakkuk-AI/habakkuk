@@ -86,6 +86,9 @@ type Gateway struct {
 	AgentCommand func(agent, name string) (AppCommand, bool)
 	// Memory backs /remember and /forget; nil turns them off.
 	Memory MemoryCommands
+	// Connections backs /connect, /disconnect and /connections (connect.go);
+	// nil turns them off.
+	Connections ConnectionCommands
 	// Language is the language of Habakkuk's own chat text (config
 	// language:); a channel's language overrides it. Empty is English.
 	Language string

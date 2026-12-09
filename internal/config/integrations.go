@@ -151,6 +151,18 @@ func validateMCPAuth(name string, m *MCPServer) []error {
 	if m.CallbackPort < 0 || m.CallbackPort > 65535 {
 		bad("callback_port must be a port number")
 	}
+	switch m.Accounts {
+	case "", "agent":
+		if m.Guests {
+			bad("guests applies to accounts: person only")
+		}
+	case "person":
+		if m.URL == "" || m.Auth != "oauth" {
+			bad("accounts: person needs a url server with auth: oauth")
+		}
+	default:
+		bad("accounts %q must be agent or person", m.Accounts)
+	}
 	return errs
 }
 

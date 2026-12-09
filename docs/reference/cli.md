@@ -70,6 +70,9 @@ hk mcp catalog [QUERY]              list well-known MCP servers Habakkuk can add
 hk mcp add NAME [param=value] add a catalog server to config.yaml
 hk mcp login [-device] NAME         sign in to a remote MCP server that uses OAuth (auth: oauth)
 hk mcp logout NAME                  forget that sign-in
+hk mcp people NAME                  who has connected their own account to NAME (accounts: person)
+hk mcp disconnect NAME -person KEY [-agent A]
+                                    forget a person's own sign-in to NAME and revoke it
 hk acp [-agent A]                   be a coding agent for an editor (Agent Client Protocol on stdio)
 hk send -to CHANNEL:CHAT [-file PATH] TEXT
                                     queue a message or file to a chat without running a turn
@@ -223,6 +226,7 @@ You can send these in every chat channel, in the web chat and in `hk chat`. Send
 | `/agents`, `/agent <name>\|default` | List agents; switch this conversation to another (`/agent default` goes back) |
 | `/remember <text>`, `/forget <what>` | Save a memory word for word; remove one |
 | `/profile` | What the agent keeps about you, in a one-to-one chat (guests see only their own) |
+| `/connect <name>`, `/disconnect <name>`, `/connections` | Sign in to a service with your own account, forget that sign-in, or list yours, in a one-to-one chat (see [People's own accounts](../tools/mcp.md#peoples-own-accounts)) |
 | `/memory`, `/undo-memory <id>` | The latest changes to memory, profile, identity and skills; undo one |
 | `/retro`, `/retro apply N [N...]`, `/retro reject N` | Look back over the agent's last week now; approve or reject the latest retro's proposals (owner only) |
 | `/skills`, `/<skill-name> [request]`, `/skill NAME [request]`, `/learn <topic, URL or path>` | List skills, run one (each skill is a command of its own), or have the agent write a new one |

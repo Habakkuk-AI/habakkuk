@@ -550,3 +550,24 @@ func fileErr(err error) error {
 	}
 	return sendErr(err)
 }
+
+// OpenDirect opens a direct message with the sender of from, in the
+// workspace of from's conversation (conversations.open).
+func (a *Adapter) OpenDirect(ctx context.Context, from channel.Address) (channel.Address, error) {
+	t, _, err := a.target(ctx, from)
+	if err != nil {
+		return channel.Address{}, err
+	}
+	var out struct {
+		Channel struct {
+			ID string `json:"id"`
+		} `json:"channel"`
+	}
+	if err := a.api(ctx, t.token, "conversations.open", map[string]any{"users": from.Sender}, &out); err != nil {
+		return channel.Address{}, err
+	}
+	if out.Channel.ID == "" {
+		return channel.Address{}, errors.New("slack conversations.open: no channel")
+	}
+	return channel.Address{Account: from.Account, Conversation: t.id + "/" + out.Channel.ID}, nil
+}

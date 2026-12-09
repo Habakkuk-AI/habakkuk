@@ -51,6 +51,59 @@ hk mcp logout linear
 
 `hk mcp login NAME` first registers Habakkuk with the server's authorization server. Then it opens the sign-in page. If there's no browser, it uses the device flow when the server offers it. It keeps the tokens in `auth.json` and refreshes them as needed. Some servers need a registered app. The settings `client_id`, `client_secret_env`, `scopes` and `callback_port` are there for those.
 
+## People's own accounts
+
+By default a server has one login: yours, from `hk mcp login`. Every call the agent makes to it uses that login, whoever asked. When the agent works for several people, that means a teammate's request reaches the service as you. For a hosted server that uses OAuth, you can make each person sign in with their own account instead:
+
+```yaml
+mcp_servers:
+  linear:
+    url: https://mcp.linear.app/mcp
+    auth: oauth
+    accounts: person            # agent (default): one login for everyone; person: each person's own
+    guests: true                # let guests use it with their own account (default false)
+http:
+  public_url: https://habakkuk.example.com   # where people's sign-ins come back
+```
+
+`accounts: person` needs `url` and `auth: oauth`. `guests` needs `accounts: person`.
+
+**Who uses whose account.** A call uses the account of the person whose message the turn answers:
+
+- **You**, and anyone Habakkuk treats as you (listed by id in `allow_from`, paired, the CLI, the TUI, the dashboard), use your login from `hk mcp login NAME`, as before.
+- **Guests**, people let in by `allow_from: ["*"]`, can use the server only when it has `guests: true`, and then only with their own account. Their calls still go through the guest rules: a server with `risk: exec`, or a tool listed in `approve`, is refused to them like any other risky call. See [Strangers never get them](../deploy/security.md#strangers-never-get-them).
+- **Nobody's own request**: a schedule, a board card, a webhook, a background follow-up, a task from another agent over A2A, or a task delegated to a sub-agent never uses anyone's account on such a server, yours included. The call returns an error saying the connection works only on a person's own request. Keep a separate server with the default `accounts: agent` for work that runs on its own.
+
+A sub-agent is refused too, even when the person who asked is waiting for it. It may be another agent, with connections of its own, so the main agent makes these calls itself.
+
+The model sees the server's usual tools. The account is chosen for each call, and each person gets a session of their own with the server, closed after 10 minutes without use.
+
+**Signing in.** When someone without a connection makes a request that needs one, the call fails and the agent is told they have to connect. Habakkuk sends them a sign-in link itself, never through the agent, so the link stays out of the conversation:
+
+- In a one-to-one chat, the link arrives in that chat.
+- In a group, Habakkuk opens a direct message with them where the platform and the bot can (Slack, Telegram once they have started a chat with the bot, Discord). Otherwise nothing is posted, and the agent tells them to message it directly and send `/connect NAME`.
+
+The link works once, for 10 minutes, and only for the person it was made for. After they sign in, the browser comes back to `<public_url>/oauth/callback`, they get a note in the same one-to-one chat, and when a chat request was waiting, the agent gets a message there saying the connection is ready and carries on.
+
+The callback needs `http.public_url`, the address the internet reaches `hk serve` at (a reverse proxy or a tunnel). Without one, Habakkuk uses the device flow when the server offers it: the person gets a page and a code to enter instead of a link. When neither is possible, they're told the owner has to set it up. `hk doctor` checks this. Servers that need a registered app (`client_id`) need `<public_url>/oauth/callback` registered as a redirect URI. The others register Habakkuk themselves.
+
+**Chat commands.** People manage their own connections in a one-to-one chat with the agent. In a group, these only say to use a direct message.
+
+| Command | What it does |
+|---|---|
+| `/connect NAME` | Sends you a sign-in link for `NAME` |
+| `/disconnect NAME` | Forgets your sign-in, and revokes it when the server supports revocation |
+| `/connections` | Lists what you have connected, and what you could |
+
+You manage everyone's from the command line:
+
+```bash
+hk mcp people linear                       # who has connected, when, and when it was last used
+hk mcp disconnect linear -person KEY       # forget one person's sign-in and revoke it
+```
+
+**Storage.** People's tokens are kept in `$HABAKKUK_HOME/mcp-people.json`, apart from your own in `auth.json`, by agent, server and person, with mode `0600`, and refreshed like yours. Sign-ins in progress wait there too, until they're used or expire. Tokens never appear in conversations, logs, events, tool results or memory.
+
 ## The catalog
 
 ```bash

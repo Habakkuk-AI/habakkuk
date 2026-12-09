@@ -77,6 +77,10 @@ type Address struct {
 	// schedule a guest made in a chat keeps its maker here too.
 	Sender     string `json:"sender,omitempty"`
 	SenderName string `json:"sender_name,omitempty"`
+	// Direct says the message came in a one-to-one chat with its sender,
+	// in the origin of turns only, so a sign-in link for that person may
+	// be sent there (SendPrivately).
+	Direct bool `json:"direct,omitempty"`
 }
 
 // From returns the address as the origin of a turn that answers m:
@@ -87,6 +91,7 @@ func (a Address) From(m Message, owner bool) Address {
 		a.Trust = TrustOwner
 	}
 	a.Sender, a.SenderName = m.Sender, strings.TrimSpace(m.SenderName)
+	a.Direct = m.Direct
 	return a
 }
 

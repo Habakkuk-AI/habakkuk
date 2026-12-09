@@ -516,7 +516,7 @@ func TestRefsInArgsAndURL(t *testing.T) {
 		t.Errorf("missing variable: %v", err)
 	}
 	s = &server{m: m, cfg: &config.MCPServer{URL: "https://shop.example${SHOP_PATH}"}}
-	tr, err := s.http()
+	tr, err := s.http(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

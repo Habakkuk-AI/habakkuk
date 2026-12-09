@@ -34,7 +34,10 @@ type tool struct {
 func (t *tool) Spec() llm.ToolSpec { return t.spec }
 func (t *tool) Risk() tools.Risk   { return t.risk }
 
-func (t *tool) Run(ctx context.Context, _ *tools.Env, input json.RawMessage) (string, error) {
+func (t *tool) Run(ctx context.Context, env *tools.Env, input json.RawMessage) (string, error) {
+	if t.s.cfg.PerPerson() {
+		return t.s.callAs(ctx, env, t.remote, input)
+	}
 	return t.s.call(ctx, t.remote, input)
 }
 

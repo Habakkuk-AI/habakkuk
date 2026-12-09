@@ -67,6 +67,18 @@ Never make a shared channel an agent's `home`: home is where the agent reports w
 
 There's one exception. A `whatsappagent` channel only ever hears from the person who created the agent, because WhatsApp refuses everyone else. So its sender is always treated as the owner, even with `allow_from: "*"`. Its schedules run as the owner's too, and the audit never counts it as an open channel.
 
+## People's own accounts
+
+An MCP server with `accounts: person` signs each call in with the account of the person who asked, instead of your login for everyone. See [People's own accounts](../tools/mcp.md#peoples-own-accounts). What keeps that safe:
+
+- **Guests are off by default.** A guest can't use such a server at all unless it has `guests: true`, and then only with their own account, and only within the guest rules above: a server with `risk: exec`, or a tool in `approve`, is still refused to them.
+- **Only a person's own request.** Schedules, board cards, webhooks, background follow-ups, A2A tasks and sub-agents never use anyone's account on these servers, not even yours, so nobody's account acts while they're not there.
+- **The link reaches one person.** A sign-in link is sent by Habakkuk, not written by the agent, and only to a one-to-one chat with the person: the chat they wrote in, or a direct message Habakkuk opens. In a group nothing is posted; they're told to message the agent directly and send `/connect NAME`. The link never enters the conversation, its transcript or the job queue.
+- **The state is bound and single use.** Each link's OAuth `state` is signed and names the agent, the server and the person; it expires after 10 minutes and is used up by the first callback, so a replayed, expired or altered state is refused. The sign-in uses PKCE, and the verifier never leaves the server.
+- **Kept apart.** People's tokens are in `mcp-people.json` (mode `0600`), apart from your `auth.json`, by agent, server and person. Each person has their own session with the server. Tokens are never written to conversations, logs, events, tool results or memory. `/disconnect NAME` and `hk mcp disconnect NAME -person KEY` forget a sign-in and revoke it where the server allows.
+
+A link forwarded to someone else would connect their account in the first person's name, as with any sign-in link; that's why it only goes one to one. `hk security` lists every server with `accounts: person` and flags one with `guests: true` on an agent that strangers reach.
+
 ## Outside content taints a turn
 
 A turn is tainted once it has read outside content. Outside content is a web page, a search result, an MCP or other network tool, an email, a webhook or Home Assistant payload, a task another agent sent over A2A, or a device's output. From then on, `exec`, `process` and writes outside the workspace need a human's approval. This holds even in `full` mode and even with `approvals: reviewer`. A model isn't asked, because the same text could steer it. When nobody is attending, these calls are denied.
@@ -154,7 +166,7 @@ A skill that ships scripts stays disabled until you run `hk skills approve`. Plu
 
 ## Private files
 
-Some of what Habakkuk writes under `$HABAKKUK_HOME` holds chats, memory, credentials, tokens or keys. That's the databases, `.env`, `auth.json`, logs, agent folders, attachments, browser profiles, backups and the Web Push key and devices in `push/`. Habakkuk creates all of it with mode `0600`, in folders with mode `0700`. `hk doctor` and `hk security` warn you about anything wider, and `hk doctor --fix` or `hk security -fix` tightens it. On Windows, the audit skips these Unix checks. Your profile folder there is private to you by default.
+Some of what Habakkuk writes under `$HABAKKUK_HOME` holds chats, memory, credentials, tokens or keys. That's the databases, `.env`, `auth.json`, `mcp-people.json`, logs, agent folders, attachments, browser profiles, backups and the Web Push key and devices in `push/`. Habakkuk creates all of it with mode `0600`, in folders with mode `0700`. `hk doctor` and `hk security` warn you about anything wider, and `hk doctor --fix` or `hk security -fix` tightens it. On Windows, the audit skips these Unix checks. Your profile folder there is private to you by default.
 
 ## No surprise network calls
 
@@ -181,7 +193,7 @@ This means a web page you visit can't drive the agent, read your chats or pair a
 - file modes under `$HABAKKUK_HOME`;
 - agents in `full` mode or reachable by outsiders, open channels, and trusted folders (`trusted_write_paths`);
 - the HTTP listener and its token, and webhook secrets;
-- risky MCP servers, and skills and hooks others can write;
+- risky MCP servers, servers that use people's own accounts (flagging those open to guests on agents strangers reach), and skills and hooks others can write;
 - backups and free disk space.
 
 It exits non-zero for as long as a high or critical finding remains, so you can run it in a check.

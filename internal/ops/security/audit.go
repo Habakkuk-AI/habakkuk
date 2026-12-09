@@ -8,6 +8,7 @@ package security
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -120,7 +121,7 @@ func sensitive(rel string) bool {
 	base := filepath.Base(rel)
 	lower := strings.ToLower(base)
 	switch {
-	case base == ".env", base == "auth.json", base == "config.yaml", base == "config.yaml.bak", base == "serve.json":
+	case base == ".env", base == "auth.json", base == "mcp-people.json", base == "config.yaml", base == "config.yaml.bak", base == "serve.json":
 		return true
 	case strings.HasSuffix(base, ".db"), strings.Contains(base, ".db-"), strings.HasPrefix(base, "habakkuk.log"):
 		return true
@@ -429,6 +430,9 @@ func checkMCP(c *config.Config) []Finding {
 				Message: fmt.Sprintf("MCP server %s can run programs (risk: exec), %s%s", name, used, extra),
 				Fix:     fmt.Sprintf("list only the tools you need in mcp_servers.%s.allow, add the dangerous ones to approve, and keep its agents out of full mode", name)})
 		}
+		if m.PerPerson() {
+			out = append(out, personAccountsFinding(c, name, m, users)...)
+		}
 		if m.URL != "" && strings.HasPrefix(m.URL, "http://") {
 			if u := hostOf(m.URL); !config.IsLoopback(u) {
 				out = append(out, Finding{Severity: Medium, Check: "mcp",
@@ -438,6 +442,44 @@ func checkMCP(c *config.Config) []Finding {
 		}
 	}
 	return out
+}
+
+// personAccountsFinding lists a server whose calls use each person's own
+// account, and flags one that guests may use on an agent guests reach.
+func personAccountsFinding(c *config.Config, name string, m *config.MCPServer, users []string) []Finding {
+	used := "no agent lists it yet"
+	if len(users) > 0 {
+		used = "used by " + strings.Join(users, ", ")
+	}
+	if !m.Guests {
+		return []Finding{{Severity: Info, Check: "mcp",
+			Message: fmt.Sprintf("MCP server %s uses each person's own account (accounts: person), %s; guests cannot use it", name, used),
+			Fix:     "nothing to do; hk mcp people " + name + " lists who has connected"}}
+	}
+	guestReach := map[string][]string{}
+	for _, ch := range publicChannels(c) {
+		cc := c.Channels[ch]
+		for _, an := range append([]string{cc.Agent}, slices.Collect(maps.Values(cc.Routes))...) {
+			if an != "" && !slices.Contains(guestReach[an], "channel "+ch) {
+				guestReach[an] = append(guestReach[an], "channel "+ch)
+			}
+		}
+	}
+	var open []string
+	for _, an := range users {
+		if via := guestReach[an]; len(via) > 0 {
+			slices.Sort(via)
+			open = append(open, fmt.Sprintf("%s (through %s)", an, strings.Join(via, ", ")))
+		}
+	}
+	if len(open) == 0 {
+		return []Finding{{Severity: Info, Check: "mcp",
+			Message: fmt.Sprintf("MCP server %s uses each person's own account (accounts: person) and is open to guests, %s; no agent using it is reached by guests", name, used),
+			Fix:     "nothing to do"}}
+	}
+	return []Finding{{Severity: Medium, Check: "mcp",
+		Message: fmt.Sprintf("MCP server %s lets guests act with their own account (guests: true) on agents strangers reach: %s. Anyone let in by allow_from \"*\" can connect an account and have the agent use it", name, strings.Join(open, "; ")),
+		Fix:     fmt.Sprintf("set mcp_servers.%s.guests to false unless strangers should use it, and keep its tools read-only or listed in approve", name)}}
 }
 
 func hostOf(raw string) string {

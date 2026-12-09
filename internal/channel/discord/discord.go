@@ -640,3 +640,18 @@ func (a *Adapter) SendFile(ctx context.Context, to channel.Address, name, mediaT
 	a.posted(id)
 	return nil
 }
+
+// OpenDirect opens a DM channel with the sender of from (POST
+// /users/@me/channels).
+func (a *Adapter) OpenDirect(ctx context.Context, from channel.Address) (channel.Address, error) {
+	var out struct {
+		ID string `json:"id"`
+	}
+	if err := a.call(ctx, http.MethodPost, "/users/@me/channels", map[string]string{"recipient_id": from.Sender}, &out); err != nil {
+		return channel.Address{}, err
+	}
+	if out.ID == "" {
+		return channel.Address{}, errors.New("discord: no DM channel")
+	}
+	return channel.Address{Account: from.Account, Conversation: out.ID}, nil
+}

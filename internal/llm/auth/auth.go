@@ -68,6 +68,7 @@ type Entry struct {
 	Resource     string    `json:"resource,omitempty"`   // RFC 8707 resource indicator: the MCP server
 	Scope        string    `json:"scope,omitempty"`
 	Issuer       string    `json:"issuer,omitempty"`
+	RevokeURL    string    `json:"revoke_url,omitempty"` // RFC 7009 revocation endpoint, when the server has one
 	UpdatedAt    time.Time `json:"updated_at,omitzero"`
 }
 

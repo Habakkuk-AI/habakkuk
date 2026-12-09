@@ -124,7 +124,8 @@ func (s *Store) LoginMCP(ctx context.Context, l MCPLogin) (Entry, error) {
 		return Entry{}, err
 	}
 	e := Entry{Kind: MCP, TokenURL: meta.asm.TokenEndpoint, ClientID: cl.id, ClientSecret: cl.secret,
-		TokenAuth: cl.auth, Resource: meta.resource, Scope: strings.Join(scopes, " "), Issuer: meta.asm.Issuer}
+		TokenAuth: cl.auth, Resource: meta.resource, Scope: strings.Join(scopes, " "), Issuer: meta.asm.Issuer,
+		RevokeURL: meta.asm.RevocationEndpoint}
 	e = s.applyToken(e, tok)
 	if e.Scope == "" {
 		e.Scope = tok.Scope
@@ -320,9 +321,15 @@ func (s *Store) mcpClient(ctx context.Context, l MCPLogin, meta *mcpServerMeta, 
 		grants = append(grants, deviceGrant)
 		redirect = "http://127.0.0.1/callback" // required by most servers, unused by the device flow
 	}
+	return s.registerClient(ctx, meta, redirect, grants, "native")
+}
+
+// registerClient registers Habakkuk with the authorization server (RFC 7591)
+// as a public client.
+func (s *Store) registerClient(ctx context.Context, meta *mcpServerMeta, redirect string, grants []string, appType string) (oauthClient, error) {
 	reg, err := oauthex.RegisterClient(ctx, meta.asm.RegistrationEndpoint, &oauthex.ClientRegistrationMetadata{
 		ClientName: "Habakkuk", ClientURI: "https://github.com/habakkuk-ai/habakkuk", RedirectURIs: []string{redirect},
-		GrantTypes: grants, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none", ApplicationType: "native",
+		GrantTypes: grants, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none", ApplicationType: appType,
 	}, s.client())
 	if err != nil {
 		return oauthClient{}, fmt.Errorf("register with %s: %w", meta.asm.Issuer, err)
@@ -387,19 +394,10 @@ func (s *Store) mcpBrowser(ctx context.Context, l *MCPLogin, meta *mcpServerMeta
 		}
 		v := r.URL.Query()
 		var res result
-		switch {
-		case v.Get("state") != state:
+		if v.Get("state") != state {
 			res.err = errors.New("the sign-in answered with the wrong state; start again")
-		case v.Get("error") != "":
-			res.err = fmt.Errorf("sign-in refused: %s %s", v.Get("error"), v.Get("error_description"))
-		case v.Get("iss") != "" && strings.TrimRight(v.Get("iss"), "/") != strings.TrimRight(meta.asm.Issuer, "/"):
-			res.err = fmt.Errorf("the sign-in came back from issuer %q, not %q", v.Get("iss"), meta.asm.Issuer)
-		case meta.asm.AuthorizationResponseIssParameterSupported && v.Get("iss") == "":
-			res.err = errors.New("the authorization server promised an iss parameter and sent none")
-		case v.Get("code") == "":
-			res.err = errors.New("the sign-in redirect carried no code")
-		default:
-			res.code = v.Get("code")
+		} else {
+			res.code, res.err = redirectCode(v, meta.asm.Issuer, meta.asm.AuthorizationResponseIssParameterSupported)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		msg := "Signed in. You can close this tab and return to Habakkuk."
@@ -435,38 +433,72 @@ func (s *Store) mcpBrowser(ctx context.Context, l *MCPLogin, meta *mcpServerMeta
 	})
 }
 
+// redirectCode reads the code from an authorization response whose state
+// already matched, checking the error and the issuer (RFC 9207).
+func redirectCode(v url.Values, issuer string, issRequired bool) (string, error) {
+	switch {
+	case v.Get("error") != "":
+		return "", fmt.Errorf("sign-in refused: %s %s", v.Get("error"), v.Get("error_description"))
+	case v.Get("iss") != "" && strings.TrimRight(v.Get("iss"), "/") != strings.TrimRight(issuer, "/"):
+		return "", fmt.Errorf("the sign-in came back from issuer %q, not %q", v.Get("iss"), issuer)
+	case issRequired && v.Get("iss") == "":
+		return "", errors.New("the authorization server promised an iss parameter and sent none")
+	case v.Get("code") == "":
+		return "", errors.New("the sign-in redirect carried no code")
+	}
+	return v.Get("code"), nil
+}
+
 // mcpDevice is the device flow: the user enters a code on another device.
 func (s *Store) mcpDevice(ctx context.Context, l *MCPLogin, meta *mcpServerMeta, cl oauthClient, scopes []string) (tokenResponse, error) {
-	form := url.Values{"client_id": {cl.id}, "resource": {meta.resource}}
-	if len(scopes) > 0 {
-		form.Set("scope", strings.Join(scopes, " "))
-	}
-	resp, err := s.postClientForm(ctx, meta.device, form, oauthClient{id: cl.id, secret: cl.secret, auth: cl.auth})
+	dc, err := s.deviceStart(ctx, meta, cl, scopes)
 	if err != nil {
 		return tokenResponse{}, err
-	}
-	var dc struct {
-		DeviceCode       string `json:"device_code"`
-		UserCode         string `json:"user_code"`
-		Verification     string `json:"verification_uri"`
-		VerificationFull string `json:"verification_uri_complete"`
-		ExpiresIn        int    `json:"expires_in"`
-		Interval         int    `json:"interval"`
-	}
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		return tokenResponse{}, fmt.Errorf("device authorization: %w", readHTTPError(resp))
-	}
-	err = decodeJSON(resp, &dc)
-	resp.Body.Close()
-	if err != nil || dc.DeviceCode == "" || dc.UserCode == "" || dc.Verification == "" {
-		return tokenResponse{}, errors.New("device authorization: incomplete response")
 	}
 	if dc.VerificationFull != "" {
 		l.say("Open %s on any device to sign in to %s (code %s).", dc.VerificationFull, l.Server, dc.UserCode)
 	} else {
 		l.say("Open %s on any device and enter the code %s to sign in to %s.", dc.Verification, dc.UserCode, l.Server)
 	}
+	return s.devicePoll(ctx, meta.asm.TokenEndpoint, meta.resource, cl, dc)
+}
+
+// deviceCode is a device authorization response (RFC 8628 3.2).
+type deviceCode struct {
+	DeviceCode       string `json:"device_code"`
+	UserCode         string `json:"user_code"`
+	Verification     string `json:"verification_uri"`
+	VerificationFull string `json:"verification_uri_complete"`
+	ExpiresIn        int    `json:"expires_in"`
+	Interval         int    `json:"interval"`
+}
+
+// deviceStart asks the authorization server for a device code.
+func (s *Store) deviceStart(ctx context.Context, meta *mcpServerMeta, cl oauthClient, scopes []string) (deviceCode, error) {
+	form := url.Values{"client_id": {cl.id}, "resource": {meta.resource}}
+	if len(scopes) > 0 {
+		form.Set("scope", strings.Join(scopes, " "))
+	}
+	resp, err := s.postClientForm(ctx, meta.device, form, oauthClient{id: cl.id, secret: cl.secret, auth: cl.auth})
+	if err != nil {
+		return deviceCode{}, err
+	}
+	var dc deviceCode
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		return deviceCode{}, fmt.Errorf("device authorization: %w", readHTTPError(resp))
+	}
+	err = decodeJSON(resp, &dc)
+	resp.Body.Close()
+	if err != nil || dc.DeviceCode == "" || dc.UserCode == "" || dc.Verification == "" {
+		return deviceCode{}, errors.New("device authorization: incomplete response")
+	}
+	return dc, nil
+}
+
+// devicePoll polls the token endpoint until the user signs in or the code
+// expires.
+func (s *Store) devicePoll(ctx context.Context, tokenURL, resource string, cl oauthClient, dc deviceCode) (tokenResponse, error) {
 	interval := time.Duration(max(dc.Interval, 5)) * time.Second
 	ttl := time.Duration(dc.ExpiresIn) * time.Second
 	if ttl <= 0 {
@@ -477,8 +509,8 @@ func (s *Store) mcpDevice(ctx context.Context, l *MCPLogin, meta *mcpServerMeta,
 		if err := s.sleep(ctx, interval); err != nil {
 			return tokenResponse{}, err
 		}
-		tok, err := s.tokenRequest(ctx, meta.asm.TokenEndpoint, cl, url.Values{
-			"grant_type": {deviceGrant}, "device_code": {dc.DeviceCode}, "resource": {meta.resource},
+		tok, err := s.tokenRequest(ctx, tokenURL, cl, url.Values{
+			"grant_type": {deviceGrant}, "device_code": {dc.DeviceCode}, "resource": {resource},
 		})
 		var oe *oauthError
 		switch {
