@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -319,5 +320,52 @@ func TestDockerRecreatesOnConfigChange(t *testing.T) {
 	out, _, err := tools.RunCommand(ctx, d, "ls /tmp/marker 2>&1 || true", d.Workspace, time.Minute)
 	if err != nil || !strings.Contains(out, "No such file") {
 		t.Fatalf("container kept across a config change: %q %v", out, err)
+	}
+}
+
+func TestDockerEgressArgs(t *testing.T) {
+	plain := &Docker{Agent: "a", Workspace: "/w", Network: true}
+	d := &Docker{Agent: "a", Workspace: "/w", Network: true,
+		Egress: &DockerEgress{Relay: "/opt/hk-linux", Port: 3128, Isolate: true}}
+	run := d.RunArgs()
+	if !slices.Contains(run, "/opt/hk-linux:"+EgressRelayPath+":ro") {
+		t.Errorf("relay not mounted read-only: %q", run)
+	}
+	if i := slices.Index(run, "--network"); i < 0 || run[i+1] != "none" {
+		t.Errorf("enforce must cut the container's network: %q", run)
+	}
+	if !slices.Equal(run[len(run)-3:], []string{DefaultImage, "sleep", "infinity"}) {
+		t.Errorf("main process: %q", run)
+	}
+	if d.ConfigHash() == plain.ConfigHash() {
+		t.Error("egress does not change the config hash, so an old container would be kept")
+	}
+	advisory := &Docker{Agent: "a", Workspace: "/w", Network: true,
+		Egress: &DockerEgress{Relay: "/opt/hk-linux", Port: 3128}}
+	if slices.Contains(advisory.RunArgs(), "--network") || advisory.ConfigHash() == d.ConfigHash() {
+		t.Error("proxy mode keeps the network, and differs in the hash")
+	}
+	if r := d.RelayArgs(); !slices.Equal(r, []string{"exec", "-i", "habakkuk-a", EgressRelayPath, "__egress", "relay", "-stdio", "-listen", "127.0.0.1:3128"}) {
+		t.Errorf("relay args %q", r)
+	}
+	ex := d.ExecArgs("x", "/w", "/p", false, "HTTP_PROXY", "HTTPS_PROXY")
+	if !slices.Equal(ex[:5], []string{"exec", "-e", "HTTP_PROXY", "-e", "HTTPS_PROXY"}) {
+		t.Errorf("exec passes variables by name only: %q", ex)
+	}
+}
+
+func TestDockerEgressNeedsLinuxRelay(t *testing.T) {
+	d := &Docker{Agent: "a", Workspace: "/w", Bin: "/nonexistent/docker", Egress: &DockerEgress{Port: 3128}}
+	if err := d.checkRelay(context.Background()); err == nil || !strings.Contains(err.Error(), "relay_binary") {
+		t.Errorf("no relay: %v", err)
+	}
+	self, _ := os.Executable()
+	d.Egress.Relay = self
+	err := d.checkRelay(context.Background())
+	if runtime.GOOS != "linux" && (err == nil || !strings.Contains(err.Error(), "not a Linux executable")) {
+		t.Errorf("a %s binary must be refused: %v", runtime.GOOS, err)
+	}
+	if runtime.GOOS == "linux" && (err == nil || !strings.Contains(err.Error(), "architecture")) {
+		t.Errorf("without an engine the architecture cannot be checked: %v", err)
 	}
 }

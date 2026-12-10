@@ -17,6 +17,7 @@ const (
 	ToolDone  Kind = "tool_done"
 	Retry     Kind = "retry"
 	Review    Kind = "review" // an approval reviewer's decision on a tool call
+	Egress    Kind = "egress" // a command's outbound connection the egress proxy refused
 	TurnDone  Kind = "turn_done"
 	TurnError Kind = "turn_error"
 )

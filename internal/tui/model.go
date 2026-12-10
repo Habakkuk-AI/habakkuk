@@ -558,6 +558,8 @@ func (m *Model) event(msg eventMsg) tea.Cmd {
 		m.add(&entry{kind: kindNotice, text: "retrying: " + e.Text})
 	case events.Review:
 		m.add(&entry{kind: kindNotice, text: "reviewer: " + e.Text})
+	case events.Egress:
+		m.add(&entry{kind: kindNotice, text: e.Text})
 	case events.TurnDone:
 		m.endStream()
 		switch {

@@ -3,7 +3,9 @@ package schedule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -318,5 +320,38 @@ func TestMigrationAddsScriptColumnsToExistingDB(t *testing.T) {
 	}
 	if _, err := st.Create(ctx, Schedule{Agent: "habakkuk", Name: "sync", Spec: "@every 5m", Command: "true"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Wrap (the agent's egress limit) sees every script; when it fails the
+// script does not run, and what it sets reaches the script.
+func TestScriptWrap(t *testing.T) {
+	testutil.UnixOnly(t, "scheduled scripts here are sh")
+	r := newRig(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	var agents []string
+	r.sch.Wrap = func(_ context.Context, agentName string, cmd *exec.Cmd) error {
+		agents = append(agents, agentName)
+		if strings.Contains(strings.Join(cmd.Args, " "), "refuse") {
+			return errors.New("egress cannot be enforced here")
+		}
+		cmd.Env = append(cmd.Env, "HTTPS_PROXY=http://proxy.test:1")
+		return nil
+	}
+	sc := r.script(t, Schedule{Command: `echo "$HTTPS_PROXY"`})
+	r.runNow(t, sc.ID)
+	if got := r.deliveries(); len(got) != 1 || got[0].text != "http://proxy.test:1" {
+		t.Fatalf("deliveries %+v", got)
+	}
+	bad := r.script(t, Schedule{Name: "bad", Command: `touch ` + marker + ` # refuse`})
+	_, res := r.runNow(t, bad.ID)
+	if !strings.Contains(res, "egress cannot be enforced here") {
+		t.Errorf("result %q", res)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the script ran although Wrap refused it")
+	}
+	if len(agents) != 2 || agents[0] != "habakkuk" {
+		t.Errorf("Wrap saw %v", agents)
 	}
 }

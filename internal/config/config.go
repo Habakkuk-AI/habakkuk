@@ -142,6 +142,9 @@ type Agent struct {
 	Sandbox string         `yaml:"sandbox"`
 	Docker  *DockerSandbox `yaml:"docker"`
 	SSH     *SSHSandbox    `yaml:"ssh"`
+	// Egress limits where its commands may connect (egress.go); nil uses
+	// tools.egress, and without that commands connect anywhere.
+	Egress *Egress `yaml:"egress"`
 	// Checkpoints snapshot the workspace before a turn's first change, for
 	// hk rollback and /undo (default true); CheckpointMaxMB caps one
 	// snapshot's new and changed files (default 200).
@@ -504,6 +507,7 @@ func (c *Config) Validate() error {
 			}
 		}
 		errs = append(errs, validateSandbox(name, a)...)
+		errs = append(errs, validateEgress(name, a)...)
 		errs = append(errs, a.validateSecurity(name)...)
 		errs = append(errs, a.validateGuards(name)...)
 	}
@@ -517,6 +521,9 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.validateMCPServe()...)
 	errs = append(errs, c.validateMedia()...)
 	errs = append(errs, c.validateExtras()...)
+	if e := c.Tools.Egress; e != nil {
+		errs = append(errs, e.validate("tools")...)
+	}
 	errs = append(errs, c.validateBrowser()...)
 	errs = append(errs, c.validateComputer()...)
 	errs = append(errs, c.validateMeeting()...)

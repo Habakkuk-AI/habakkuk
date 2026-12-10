@@ -8,15 +8,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/habakkuk-ai/habakkuk/internal/agent"
 	"github.com/habakkuk-ai/habakkuk/internal/config"
+	"github.com/habakkuk-ai/habakkuk/internal/core/events"
 	"github.com/habakkuk-ai/habakkuk/internal/core/platform"
 	"github.com/habakkuk-ai/habakkuk/internal/core/store"
 	"github.com/habakkuk-ai/habakkuk/internal/llm"
 	"github.com/habakkuk-ai/habakkuk/internal/tools"
+	"github.com/habakkuk-ai/habakkuk/internal/tools/egress"
 	"github.com/habakkuk-ai/habakkuk/internal/tools/sandbox"
 )
 
@@ -128,3 +131,48 @@ func TestUndoRestoresTheLastTurn(t *testing.T) {
 }
 
 var _ tools.Backend = unavailable{}
+
+func TestEgressBackends(t *testing.T) {
+	a, _ := openWith(t, "\n    egress:\n      allow: [api.github.com]")
+	env := a.Runner.Env(a.Runner.Agents["habakkuk"], "s")
+	l, ok := env.Backend.(egress.Local)
+	if !ok || l.Guard != a.EgressGuard("habakkuk") || l.Guard.Mode != egress.ModeEnforce || l.Guard.Policy.Private ||
+		!l.Guard.Policy.Allowed("api.github.com", 443) || l.Guard.Self == "" {
+		t.Fatalf("backend %#v", env.Backend)
+	}
+	if a.Scheduler.Wrap == nil {
+		t.Fatal("script schedules are not wrapped")
+	}
+	if got := a.EgressAgents(); len(got) != 1 || got[0] != "habakkuk" {
+		t.Fatalf("egress agents %v", got)
+	}
+
+	// A refused connection shows in the session that made it.
+	evs, cancel := a.Bus.Subscribe("s_live")
+	defer cancel()
+	a.egressRefused(egress.Refusal{Agent: "habakkuk", Session: "s_live", Host: "evil.example", Port: 443, Reason: "evil.example:443 is refused: not on the list"})
+	select {
+	case e := <-evs:
+		if e.Kind != events.Egress || !e.IsError || !strings.Contains(e.Text, "evil.example:443") {
+			t.Fatalf("event %+v", e)
+		}
+	default:
+		t.Fatal("no event")
+	}
+
+	a, _ = openWith(t, "\n    sandbox: docker\n    egress:\n      allow: [\"*\"]\n      private: true")
+	env = a.Runner.Env(a.Runner.Agents["habakkuk"], "s")
+	d, ok := env.Backend.(*sandbox.Docker)
+	if !ok || d.Egress == nil || !d.Egress.Isolate || d.Egress.Port != egress.RelayPort || d.Egress.Env == nil || d.Egress.Serve == nil {
+		t.Fatalf("docker backend %#v", env.Backend)
+	}
+	if (d.Egress.Relay != "") != (runtime.GOOS == "linux") {
+		t.Fatalf("relay %q on %s", d.Egress.Relay, runtime.GOOS)
+	}
+
+	// No egress anywhere: commands run as before.
+	a, _ = openWith(t, "")
+	if env := a.Runner.Env(a.Runner.Agents["habakkuk"], "s"); env.Backend != nil || a.EgressGuard("habakkuk") != nil {
+		t.Fatalf("backend %#v", env.Backend)
+	}
+}

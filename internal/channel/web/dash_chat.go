@@ -74,7 +74,7 @@ func liveFrom(e events.Event) (liveEvent, bool) {
 		v.Text = e.Text
 	case events.ToolStart:
 		v.Input = shortText(string(e.Input), liveInput)
-	case events.ToolDone, events.Review, events.Retry, events.TurnError:
+	case events.ToolDone, events.Review, events.Retry, events.TurnError, events.Egress:
 		v.Text = shortText(e.Text, liveOutput)
 	case events.TurnDone:
 	default:

@@ -647,6 +647,9 @@ pages.chat = (view, [want]) => {
       case "review":
         a.group.append(h("div", { class: "small muted" }, "Reviewer: " + v.text));
         break;
+      case "egress":
+        a.group.append(h("div", { class: "small err" }, v.text));
+        break;
       case "retry":
         typing.textContent = "Retrying: " + (v.text || "");
         break;

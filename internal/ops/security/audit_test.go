@@ -3,6 +3,7 @@ package security
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -321,5 +322,77 @@ channels:
 	text := strings.Join(Policies(cfg)[0].Lines(), "\n")
 	if !strings.Contains(text, "except on team (guest_approvals: home): each such call asks the owner in team:D1") {
 		t.Fatalf("policy lacks the guest_approvals line:\n%s", text)
+	}
+}
+
+func TestEgressFindings(t *testing.T) {
+	cfg := parse(t, `agents:
+  open: {model: anthropic/claude-opus-5-5}
+  owned: {model: anthropic/claude-opus-5-5}
+  hooked: {model: anthropic/claude-opus-5-5}
+  limited: {model: anthropic/claude-opus-5-5, sandbox: docker, egress: {allow: [api.github.com]}}
+  advisory: {model: anthropic/claude-opus-5-5, egress: {allow: ["*"], mode: proxy}}
+  reader: {model: anthropic/claude-opus-5-5, permission: read-only}
+  habakkuk: {model: anthropic/claude-opus-5-5}
+channels:
+  tg: {type: telegram, token_env: TG, allow_from: ["*"], agent: open, routes: {"1": limited, "2": advisory, "3": reader}}
+  ds: {type: discord, token_env: DS, allow_from: ["123"], agent: owned}
+http:
+  token_env: HTTP_TOKEN
+  webhooks:
+    alerts: {agent: hooked, secret_env: ALERTS_SECRET}
+`)
+	fs := Audit(Options{Home: t.TempDir(), Config: cfg, Secret: func(string) string { return strings.Repeat("k", 40) }, Disk: plenty})
+	for _, c := range []struct {
+		text string
+		sev  Severity
+	}{
+		{"agent open runs commands and tg reach it, but its commands can connect anywhere", Medium},
+		{"agent owned runs commands and ds reach it", Low},
+		{"agent hooked runs commands and webhook alerts reach it", Medium},
+		{"agent advisory's egress limit is advisory", Low},
+	} {
+		f := find(fs, "agents", c.text)
+		if f == nil {
+			t.Errorf("no finding %q", c.text)
+			continue
+		}
+		if f.Severity != c.sev || !strings.Contains(f.Fix, "egress") {
+			t.Errorf("%q: %s, fix %q", c.text, f.Severity, f.Fix)
+		}
+	}
+	for _, quiet := range []string{"agent limited", "agent reader", "agent habakkuk"} {
+		for _, f := range fs {
+			if strings.HasPrefix(f.Message, quiet+" ") && strings.Contains(f.Message, "egress") {
+				t.Errorf("unexpected: %+v", f)
+			}
+		}
+	}
+	lines := map[string]string{}
+	for _, p := range Policies(cfg) {
+		lines[p.Agent] = strings.Join(p.Lines(), "\n")
+	}
+	if l := lines["limited"]; !strings.Contains(l, "commands' network (egress, mode enforce): only api.github.com; private and metadata addresses refused; enforced: the container has no network") {
+		t.Errorf("limited:\n%s", l)
+	}
+	if l := lines["advisory"]; !strings.Contains(l, "advisory: commands get proxy variables") {
+		t.Errorf("advisory:\n%s", l)
+	}
+	if l := lines["open"]; !strings.Contains(l, "no egress limit, they connect anywhere") {
+		t.Errorf("open:\n%s", l)
+	}
+	if l := lines["reader"]; strings.Contains(l, "commands' network") {
+		t.Errorf("a read-only agent runs no commands:\n%s", l)
+	}
+}
+
+func TestEgressUnsupportedHere(t *testing.T) {
+	cfg := parse(t, `agents:
+  habakkuk: {model: anthropic/claude-opus-5-5, egress: {allow: [api.github.com]}}
+`)
+	fs := Audit(Options{Home: t.TempDir(), Config: cfg, Secret: func(string) string { return "" }, Disk: plenty})
+	f := find(fs, "agents", "which nothing can enforce for local commands")
+	if (f != nil) != (runtime.GOOS != "linux" && runtime.GOOS != "darwin") {
+		t.Errorf("on %s: %+v", runtime.GOOS, f)
 	}
 }

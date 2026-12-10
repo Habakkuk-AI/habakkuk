@@ -2,10 +2,12 @@ package security
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/habakkuk-ai/habakkuk/internal/config"
+	"github.com/habakkuk-ai/habakkuk/internal/tools/egress"
 )
 
 // AgentPolicy is the effective tool policy of one agent: what its turns may
@@ -35,6 +37,14 @@ type AgentPolicy struct {
 	// TrustedIgnored the entries that are not honoured because they reach
 	// into Habakkuk's own folders.
 	TrustedWrite, TrustedIgnored []string
+	// Exec is whether the agent can run commands (the core toolset, in a
+	// mode other than read-only); Sandbox is where they run.
+	Exec    bool
+	Sandbox string
+	// Egress is the outbound limit on its commands (nil: none), and
+	// Mechanism how it is kept on this OS.
+	Egress    *config.Egress
+	Mechanism egress.Mechanism
 }
 
 // Policies lists every agent's effective policy, sorted by agent.
@@ -42,7 +52,11 @@ func Policies(c *config.Config) []AgentPolicy {
 	var out []AgentPolicy
 	for _, name := range c.AgentNames() {
 		a := c.Agents[name]
-		p := AgentPolicy{Agent: name, Permission: a.Permission, Approvals: a.Approvals, AllowTaintedExec: a.AllowTaintedExec, Home: a.Home}
+		p := AgentPolicy{Agent: name, Permission: a.Permission, Approvals: a.Approvals, AllowTaintedExec: a.AllowTaintedExec, Home: a.Home,
+			Exec: a.Permission != "read-only" && slices.Contains(a.Toolsets, "core"), Sandbox: a.Sandbox, Egress: c.EgressOf(name)}
+		if p.Egress != nil {
+			p.Mechanism = egress.Plan(a.Sandbox, p.Egress.EffectiveMode(), runtime.GOOS)
+		}
 		p.TrustedWrite, p.TrustedIgnored = c.TrustedWriteDirs(name)
 		for _, ch := range c.ChannelsOf(name) {
 			p.Channels = append(p.Channels, ch)
@@ -120,7 +134,31 @@ func (p AgentPolicy) Lines() []string {
 		out = append(out, "  trusted_write_paths ignored: "+strings.Join(p.TrustedIgnored, ", ")+
 			" (inside Habakkuk's own folders, or a folder that contains them)")
 	}
+	if line := p.egressLine(); line != "" {
+		out = append(out, line)
+	}
 	return out
+}
+
+// egressLine says where the agent's commands may connect.
+func (p AgentPolicy) egressLine() string {
+	switch {
+	case !p.Exec:
+		return ""
+	case p.Sandbox == "ssh":
+		return "  commands' network: they run on the ssh host, which Habakkuk does not limit"
+	case p.Egress == nil:
+		return "  commands' network: no egress limit, they connect anywhere"
+	}
+	private := "private and metadata addresses refused"
+	if p.Egress.Private {
+		private = "private addresses allowed"
+	}
+	allow := "nothing"
+	if len(p.Egress.Allow) > 0 {
+		allow = strings.Join(p.Egress.Allow, ", ")
+	}
+	return fmt.Sprintf("  commands' network (egress, mode %s): only %s; %s; %s", p.Egress.EffectiveMode(), allow, private, p.Mechanism.Describe())
 }
 
 // checkPolicies flags opt-outs of the safe defaults on agents outsiders
@@ -148,6 +186,7 @@ func checkPolicies(c *config.Config) []Finding {
 				Message: fmt.Sprintf("agent %s lists trusted_write_paths that are ignored (%s): they are inside Habakkuk's own folders, or contain them", p.Agent, strings.Join(p.TrustedIgnored, ", ")),
 				Fix:     fmt.Sprintf("remove them from agents.%s.trusted_write_paths, or name a folder for notes elsewhere", p.Agent)})
 		}
+		out = append(out, checkEgress(c, p, reached)...)
 		if len(p.Channels) > 0 && slices.Contains(p.Allowed, "exec") {
 			out = append(out, Finding{Severity: Medium, Check: "agents",
 				Message: fmt.Sprintf("agent %s lets channel messages (%s) run commands without approval (trust or channel_allow); anyone who takes over that chat account gets your shell", p.Agent, strings.Join(p.Channels, ", ")),
@@ -155,4 +194,40 @@ func checkPolicies(c *config.Config) []Finding {
 		}
 	}
 	return out
+}
+
+// checkEgress flags agents that chats or webhooks reach whose commands can
+// connect anywhere, or whose limit is only advisory, or cannot be kept on
+// this OS.
+func checkEgress(c *config.Config, p AgentPolicy, reached bool) []Finding {
+	if !p.Exec || p.Sandbox == "ssh" {
+		return nil
+	}
+	outsiders := len(reachedBy(c)[p.Agent]) > 0
+	var via []string
+	via = append(via, p.Channels...)
+	for _, w := range p.Webhooks {
+		via = append(via, "webhook "+w)
+	}
+	switch {
+	case p.Egress == nil && reached:
+		sev := Low
+		if outsiders {
+			sev = Medium
+		}
+		return []Finding{{Severity: sev, Check: "agents",
+			Message: fmt.Sprintf("agent %s runs commands and %s reach it, but its commands can connect anywhere (no egress limit): a command that a planted instruction gets approved can send your files out", p.Agent, strings.Join(via, ", ")),
+			Fix:     fmt.Sprintf("add agents.%s.egress with the hosts its commands need (allow: [...]), or tools.egress for every agent", p.Agent)}}
+	case p.Egress == nil:
+		return nil
+	case p.Mechanism == egress.Unsupported:
+		return []Finding{{Severity: Medium, Check: "agents",
+			Message: fmt.Sprintf("agent %s has egress mode enforce, which nothing can enforce for local commands on %s, so its commands are refused", p.Agent, runtime.GOOS),
+			Fix:     fmt.Sprintf("set agents.%s.sandbox: docker, or egress.mode: proxy (advisory)", p.Agent)}}
+	case !p.Mechanism.Enforced() && reached:
+		return []Finding{{Severity: Low, Check: "agents",
+			Message: fmt.Sprintf("agent %s's egress limit is advisory (mode proxy): a program that ignores the proxy variables connects anywhere", p.Agent),
+			Fix:     fmt.Sprintf("set agents.%s.egress.mode to enforce (on Linux or macOS, or with sandbox: docker)", p.Agent)}}
+	}
+	return nil
 }

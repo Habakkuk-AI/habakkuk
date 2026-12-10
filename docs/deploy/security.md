@@ -146,6 +146,23 @@ These limits are known:
 - **Software already running as you.** Any program running under your account can post to the dashboard's API on loopback (it can read the token from your config) or drive `hk chat` through a fake terminal, and its message is typed. Rules don't defend against software that already runs as you; nothing in Habakkuk can.
 - **Commands in `full` mode.** `full` mode runs commands without asking and doesn't parse them, so a command can write an instruction file there. The file tools always ask.
 
+## Where commands may connect
+
+A command the agent runs can connect anywhere by default. If a planted instruction gets one approved, it could send your files out. Give agents that chats or webhooks reach an `egress` allowlist:
+
+```yaml
+agents:
+  habakkuk:
+    egress:
+      allow: [api.github.com, "*.npmjs.org", "pypi.org:443"]
+```
+
+Commands then reach only those hosts, through a proxy inside Habakkuk that also refuses loopback, private, link-local, carrier-NAT and cloud metadata addresses after DNS resolution (unless `private: true`). Each refused connection is logged and shown in the conversation. `tools.egress` sets a default for every agent.
+
+How firmly that holds depends on where commands run. With the default `mode: enforce` it is enforced on Linux (a network namespace per command), on macOS (a sandbox profile per command) and in a docker sandbox (a container with no network but a relay to the proxy). On Windows with `sandbox: none` nothing can enforce it, so commands are refused. `mode: proxy` only sets the proxy variables, which a program can ignore: it's advisory, and `hk security` and `hk doctor` say so. An ssh sandbox can't be limited. On Linux, Unix sockets are outside what a network namespace controls; Habakkuk hides the ones it knows (Docker, D-Bus, systemd and others), and `sandbox: docker` is the firmer choice. See [Outbound limits for commands](../tools/files-and-shell.md#outbound-limits-for-commands).
+
+`hk security` shows each agent's limit and flags an agent that chats or webhooks reach, that runs commands, and that has none (medium when anyone can reach it, low when only you can). It also flags a limit that is only advisory.
+
 ## Skills and plugins from outside
 
 Habakkuk pins and checks skills and plugins that come from outside. When you install one, it prints the source, the commit, the tree hash, every file and which of the files are scripts. Then it scans them. A high-risk finding stops the install unless you pass `-force`. The high-risk findings are `curl | sh`, decoded payloads that are run, credentials or the environment being sent out, obfuscation, and program binaries. The lock file records the commit and the hash. An update shows you a diff and applies only when you say yes.
@@ -162,7 +179,7 @@ Habakkuk doesn't send usage telemetry, and it checks for updates only when you r
 
 - your model providers and the channels you configured;
 - services you named in `config.yaml`: a `search:` provider, `tts`, `images`, `video`, `realtime`, `memory.embeddings`, `telemetry.otlp_endpoint`, MCP servers, A2A peers, Home Assistant;
-- the pages an agent reads with `fetch_url` or the browser;
+- the pages an agent reads with `fetch_url` or the browser, and whatever its commands connect to (limit that with [`egress`](#where-commands-may-connect));
 - the public skills directory (`habakkuk.ai`), only when you run `hk skills` or `hk plugins` with `search`, `install` or `update`. `skills.default_registry: "off"` removes it;
 - with an `http` section, the browser push service of each device you turned [notifications](../interfaces/dashboard.md#notifications) on for, and only those. Each message is encrypted for that device.
 
@@ -180,6 +197,7 @@ This means a web page you visit can't drive the agent, read your chats or pair a
 
 - file modes under `$HABAKKUK_HOME`;
 - agents in `full` mode or reachable by outsiders, open channels, and trusted folders (`trusted_write_paths`);
+- agents that chats or webhooks reach whose commands have no egress limit, or only an advisory one;
 - the HTTP listener and its token, and webhook secrets;
 - risky MCP servers, and skills and hooks others can write;
 - backups and free disk space.
