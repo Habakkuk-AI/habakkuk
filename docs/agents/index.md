@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: "What an agent is in Habakkuk, and which page covers identity, teams, memory, skills, schedules, the board, approvals, sessions and retros."
+description: "What an agent is in Habakkuk, and which page covers identity, teams, memory, skills, schedules, the board, approvals, sessions, retros and test cases."
 order: 3
 ---
 
@@ -28,6 +28,7 @@ Every message an agent handles is a **turn**. A turn is a durable job: it runs t
 - [Permissions and approvals](approvals.md): what an agent may do on its own, plus the reviewer model, hooks and safety guards.
 - [Sessions and chat commands](sessions.md): how sessions work (titles, compaction, fork and rewind, standing goals) and the `/` commands.
 - [Retros](retros.md): an agent looks back over its own work, finds causes in the evidence, and proposes changes for you to approve.
+- [Test cases](cases.md): save a real turn as a test, say what the agent should do, and replay it after a change with no side effects.
 
 ## Defaults worth knowing
 

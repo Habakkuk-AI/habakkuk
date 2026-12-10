@@ -66,7 +66,7 @@ func (a *App) openRetro() {
 			History: a.Memory.History(), LogHome: a.Cfg.Home, Undos: a.retroUndos, Redact: red.Redact,
 		},
 		Agents: agents, Apply: a.Cfg.RetroApply(), Spec: spec, Only: only, Location: a.Runner.Location,
-		Schedules: a.Schedules, Deliver: a.retroDeliver, Log: a.Log,
+		Schedules: a.Schedules, Deliver: a.retroDeliver, Log: a.Log, Cases: a.CaseCount,
 	}
 }
 
@@ -202,6 +202,9 @@ func (a *App) retroCommand(ctx context.Context, session, arg string) string {
 		for _, o := range out {
 			fmt.Fprintf(&b, "%d. %s %s: %s. %s\n", o.N, o.Kind, o.Target, o.Status, o.Result)
 		}
+		if note := a.CasesAfterApply(agentName, out); note != "" {
+			b.WriteString("\n" + note + "\n")
+		}
 	case "reject":
 		for _, n := range ns {
 			o, err := a.Retro.Reject(ctx, ret.ID, n)
@@ -213,4 +216,19 @@ func (a *App) retroCommand(ctx context.Context, session, arg string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// CasesAfterApply is a line telling the owner to check an applied SOUL.md
+// or skill change against the agent's saved test cases, or "".
+func (a *App) CasesAfterApply(agentName string, out []retro.Outcome) string {
+	n := a.CaseCount(agentName)
+	if n == 0 {
+		return ""
+	}
+	for _, o := range out {
+		if o.Status == retro.Applied && (o.Kind == retro.KindSoul || o.Kind == retro.KindSkill) {
+			return fmt.Sprintf("%s has %d saved test cases: run hk cases run -agent %s to check this change.", agentName, n, agentName)
+		}
+	}
+	return ""
 }

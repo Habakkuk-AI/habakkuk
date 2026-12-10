@@ -99,6 +99,10 @@ Here's what applying does:
 
 Each action has a status. It's one of `proposed`, `applied`, `approved` (you said yes to something only you can do), `rejected` or `failed` (with the reason). If you apply an action twice, the second time changes nothing. You can still apply a rejected action later. You can't reject an applied one, but you can undo it through the memory history.
 
+## Checking a change against test cases
+
+If the agent has [test cases](cases.md) and a retro proposes a change to `SOUL.md` or a skill, the report and the chat summary say so, with the command to run: `hk cases run -agent A`. Run it before you apply the change and again after. If a case that passed starts failing, undo the change with `hk memory restore ID`. When `hk retro apply` or `/retro apply` changes `SOUL.md` or a skill, the reply reminds you too.
+
 ## What is never automatic
 
 These rules hold even with `apply: safe`:

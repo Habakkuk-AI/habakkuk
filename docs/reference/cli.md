@@ -108,6 +108,12 @@ hk retro [-agent A] [-days N] [-dry-run]
                                     causes, proposed changes (-dry-run prints evidence and plan only)
 hk retro list [-agent A] | show ID | apply ID N [N...] | reject ID N
                                     past retros; approve or reject their proposals
+hk cases [list] [-agent A]          an agent's test cases, saved from real conversations
+hk cases save [-turn N] [-name NAME] [-agent A] [-redact] [-replace] SESSION
+                                    save a turn (default: the latest) as a test case to edit
+hk cases run [-agent A] [-model M] [-json] [NAME...]
+                                    replay cases against the agent as it is now, with no side
+                                    effects; exits non-zero when a case fails
 hk skills [-agent A]                list the skills an agent can use
 hk skills disable|enable NAME       turn a skill off, or back on, without removing it
 hk skills [search|install|update|remove|approve|restore|curate]
@@ -184,6 +190,7 @@ Each command is explained in a guide. This table tells you which one:
 | `mcp` | [MCP](../tools/mcp.md) |
 | `memory` | [Memory](../agents/memory.md) |
 | `retro` | [Retros](../agents/retros.md) |
+| `cases` | [Test cases](../agents/cases.md) |
 | `skills` | [Skills](../agents/skills.md), [Plugins](../tools/plugins.md) |
 | `plugins` | [Plugins](../tools/plugins.md) |
 | `schedules` | [Schedules](../agents/schedules.md) |
@@ -221,6 +228,7 @@ You can send these in every chat channel, in the web chat and in `hk chat`. Send
 | `/remember <text>`, `/forget <what>` | Save a memory word for word; remove one |
 | `/memory`, `/undo-memory <id>` | The latest changes to memory, profile, identity and skills; undo one |
 | `/retro`, `/retro apply N [N...]`, `/retro reject N` | Look back over the agent's last week now; approve or reject the latest retro's proposals (owner only) |
+| `/case save [name]` | Save this chat's latest turn as a [test case](../agents/cases.md) (owner only) |
 | `/skills`, `/<skill-name> [request]`, `/skill NAME [request]`, `/learn <topic, URL or path>` | List skills, run one (each skill is a command of its own), or have the agent write a new one |
 | `/fork`, `/rewind [N]` | Carry on in a copy of the conversation, optionally without your last N messages |
 | `/title [text]` | Show or set the conversation's title |
