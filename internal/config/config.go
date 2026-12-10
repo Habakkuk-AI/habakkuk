@@ -91,6 +91,8 @@ type Config struct {
 	// Retro runs agents' retrospectives on a timer (retro.go); nil runs
 	// them only when asked.
 	Retro *Retro `yaml:"retro"`
+	// Goals holds defaults for agents' goals (goals.go); nil is defaults.
+	Goals *Goals `yaml:"goals"`
 }
 
 type Provider struct {
@@ -171,6 +173,12 @@ type Agent struct {
 	// into new sessions: on (default) or off (guards.go). A file is followed
 	// only when the owner trusted its exact content (hk projects trust).
 	ProjectFiles string `yaml:"project_files"`
+	// Mission says in a paragraph what the agent is for. It goes into the
+	// agent's system prompt after SOUL.md (goals.go).
+	Mission string `yaml:"mission"`
+	// Goals are dated objectives the agent checks in on, keyed by a stable
+	// name (goals.go). Habakkuk keeps them in control.db.
+	Goals map[string]*Goal `yaml:"goals"`
 	// Safety for channel and tainted turns: trust, channel_allow,
 	// allow_tainted_exec (security.go).
 	AgentSecurity `yaml:",inline"`
@@ -432,7 +440,7 @@ func (c *Config) applyDefaults() {
 			a.Approvals = "human"
 		}
 		if len(a.Toolsets) == 0 {
-			a.Toolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board"}
+			a.Toolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board", "goals"}
 		}
 		a.applySandboxDefaults()
 		a.applyGuardDefaults()
@@ -528,6 +536,7 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.validateNodes()...)
 	errs = append(errs, c.validateHomes()...)
 	errs = append(errs, c.validateBudget()...)
+	errs = append(errs, c.validateGoals()...)
 	if c.Timezone != "" {
 		if _, err := time.LoadLocation(c.Timezone); err != nil {
 			errs = append(errs, fmt.Errorf("timezone: %w", err))

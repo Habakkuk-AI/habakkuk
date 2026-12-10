@@ -98,6 +98,9 @@ Usage:
   hk board [list|show|add|done|cancel]
                                     the shared task board (add: -agent A -title T [-body B] [-after IDS] [-to CHANNEL:CHAT];
                                     done: ID -result R)
+  hk goals [list|show|add|edit|checkin|pause|resume|done|drop|reopen|approve|export]
+                                    agents' goals and their check-ins (add: -agent A -title T [-target N -unit U
+                                    -due YYYY-MM-DD -checkin SPEC -to CHANNEL:CHAT]; list: [-agent A] [-all])
   hk meetings [list|show [-transcript] ID|leave ID]
                                     meetings Habakkuk attends (meeting_join): status, notes, transcript
   hk sessions [-agent A]              list recent sessions
@@ -258,6 +261,8 @@ func main() {
 		err = schedules(ctx, home, args)
 	case "board":
 		err = boardCmd(ctx, home, args)
+	case "goals":
+		err = goalsCmd(ctx, home, args, os.Stdout)
 	case "meetings":
 		err = meetingsCmd(ctx, home, args, os.Stdout)
 	case "memory":
@@ -648,8 +653,11 @@ func serve(ctx context.Context, home string) error {
 			}
 		}()
 	}
+	a.SyncGoals(ctx, a.Cfg) // config goals before the scheduler's first tick
 	wg.Add(1)
 	go func() { defer wg.Done(); a.Scheduler.Run(ctx) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); a.Goals.Run(ctx) }() // goal check-ins: failures and reports
 	wg.Add(1)
 	go func() { defer wg.Done(); a.Watch(ctx) }() // hot reload: hooks, memory index, restart notices
 	wg.Add(1)
@@ -1149,6 +1157,9 @@ func schedules(ctx context.Context, home string, args []string) error {
 	case "rm", "delete":
 		if len(args) != 1 {
 			return errors.New("usage: hk schedules rm ID")
+		}
+		if err := st.NotAGoals(ctx, args[0]); err != nil {
+			return err
 		}
 		return st.Delete(ctx, args[0])
 	case "pause", "resume":

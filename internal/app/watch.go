@@ -153,6 +153,12 @@ func (a *App) reloadConfig() {
 	}
 	a.reloadBudget(next)
 	a.reloadDisplay(next)
+	if a.Goals != nil && !reflect.DeepEqual(goalConfig(next), goalConfig(a.Cfg)) {
+		// Goals are data in control.db: a changed goal applies now. A new
+		// mission reaches new sessions after a restart.
+		a.SyncGoals(context.Background(), next)
+		a.Log.Info("goals in config.yaml synced")
+	}
 	if pending := restartNeeded(a.Cfg, next); len(pending) > 0 {
 		a.Log.Warn("config.yaml changed; restart hk serve to apply", "sections", strings.Join(pending, ", "))
 	}

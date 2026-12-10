@@ -5,7 +5,7 @@ order: 4
 ---
 
 > [!NOTE]
-> This is a design proposal. Nothing on this page is built yet. It describes what we plan to build and the choices still open, so the code can be reviewed against it later.
+> This is a design proposal. Step 1 of the [build order](#build-order) is built; see [Goals](../agents/goals.md) for how it works today. The rest describes what we plan to build and the choices still open, so the code can be reviewed against it later.
 
 ## The problem
 

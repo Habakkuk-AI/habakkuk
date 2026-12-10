@@ -95,6 +95,11 @@ func withoutBudgets(agents map[string]*config.Agent) map[string]config.Agent {
 			c := *ac
 			c.Budget = nil
 			c.Description = "" // shown in the dashboard only
+			if len(c.Goals) > 0 {
+				// Goals sync in place; only whether there are any matters
+				// to the running agent (its goals toolset).
+				c.Goals = map[string]*config.Goal{"": nil}
+			}
 			out[name] = c
 		}
 	}

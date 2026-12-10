@@ -131,6 +131,10 @@ func ZoneNote(spec string, loc *time.Location) string {
 // Location is the timezone schedules are read in.
 func (s *Store) Location() *time.Location { return s.loc }
 
+// SetClock replaces the store's clock, for tests in packages that build on
+// schedules.
+func (s *Store) SetClock(now func() time.Time) { s.now = now }
+
 type listTool struct{ st *Store }
 
 func (listTool) Risk() tools.Risk { return tools.RiskRead }
@@ -201,6 +205,9 @@ func (t deleteTool) Run(ctx context.Context, env *tools.Env, input json.RawMessa
 	if err := t.st.owned(ctx, in.ID, env.Agent); err != nil {
 		return "", err
 	}
+	if err := t.st.NotAGoals(ctx, in.ID); err != nil {
+		return "", err
+	}
 	if err := t.st.Delete(ctx, in.ID); err != nil {
 		return "", err
 	}
@@ -252,6 +259,19 @@ func (t pauseTool) Run(ctx context.Context, env *tools.Env, input json.RawMessag
 // A schedule such a turn creates runs tainted, and such a turn can't
 // resume a paused one.
 func notOwnersOwn(env *tools.Env) bool { return env.Untrusted() || env.RulesOff }
+
+// NotAGoals refuses to delete a schedule a goal owns: its check-ins stop
+// when the goal is paused, closed or dropped.
+func (s *Store) NotAGoals(ctx context.Context, id string) error {
+	sc, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if goal, ok := strings.CutPrefix(sc.Name, "goal:"); ok {
+		return fmt.Errorf("schedule %s runs the check-ins of goal %s; pause or drop the goal instead (hk goals pause|drop %s, or /goals)", id, goal, goal)
+	}
+	return nil
+}
 
 // owned stops one agent from changing another agent's schedules.
 func (s *Store) owned(ctx context.Context, id, agentName string) error {

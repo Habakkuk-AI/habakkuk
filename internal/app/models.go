@@ -144,6 +144,8 @@ func (a *App) ChatCommands() map[string]channel.AppCommand {
 		}},
 		"/retro": {Help: "/retro [apply N... | reject N]: look back over my last week now, or answer the latest retro's proposals",
 			Run: a.retroCommand, Async: true, OwnerOnly: true},
+		"/goals": {Help: "/goals [ID | checkin|pause|resume|done|drop|reopen|approve ID | edit ID FIELD VALUE]: my goals, or change one",
+			Run: a.goalsCommand, OwnerOnly: true},
 	}
 	a.addHubCommands(cmds) // /skills, /skill, /learn, plugin commands
 	return cmds

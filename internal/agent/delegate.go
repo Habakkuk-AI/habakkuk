@@ -305,10 +305,14 @@ func (t *turn) useSub(sub *SubturnSpec) {
 }
 
 // toolsets are the toolsets the turn offers: the sub-turn's subset, or the
-// agent's own.
+// agent's own. A goal's check-in always gets the goals tools, so it can
+// record its result even when the agent's list leaves them out.
 func (t *turn) toolsets() []string {
 	if t.sub != nil && len(t.sub.Toolsets) > 0 {
 		return t.sub.Toolsets
+	}
+	if t.info.Source == SourceGoal && !slices.Contains(t.spec.Toolsets, GoalsToolset) {
+		return append(slices.Clip(t.spec.Toolsets), GoalsToolset)
 	}
 	return t.spec.Toolsets
 }

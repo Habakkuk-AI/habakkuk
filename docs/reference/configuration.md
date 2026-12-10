@@ -32,6 +32,7 @@ The config file is `$HABAKKUK_HOME/config.yaml`. It's strict YAML, so an unknown
 | `memory` | `embeddings` (`provider`, `model`, `dimensions`), `review`, `review_model`, `review_idle`, `nightly`, `stale_days`, `history_days` | [Memory and skills](../agents/memory.md) |
 | `skills` | `bundled`, `disabled`, `default_registry`, `registries`, `curate`, `archive_after_days` | [Memory and skills](../agents/skills.md) |
 | `retro` | Retrospectives on a timer: `every`, `at`, `agents`, `model`, `apply`, `deliver` | [Retros](../agents/retros.md) |
+| `goals` | Defaults for agents' goals: `checkin`, `max_active` | [Goals](../agents/goals.md) |
 | `hooks` | A list of `{event, command, timeout, match}` | [Tools and approvals](../agents/approvals.md#hooks) |
 | `pricing` | Model prices per million tokens: `input`, `output`, `cache_read`, `cache_write` | [Models and providers](../models/usage-and-limits.md#usage-and-cost) |
 | `a2a` | Agent2Agent: `serve`, `token_env`, `name`, `description`, `agents`, `peers` | [Integrations](../tools/integrations.md#agent2agent) |
@@ -81,7 +82,7 @@ Plugins you've enabled add MCP servers, skills, hooks and commands to the loaded
 | `reviewer_model` | the agent's chain | The approval reviewer's model |
 | `workspace` | | The agent's working folder |
 | `project_files` | `on` | Read the project's `AGENTS.md`, `CLAUDE.md` and `.cursorrules` (up to the git root) into new sessions: `on` or `off`. A file is followed only when its exact content was trusted with `hk projects trust`; an untrusted one makes every command in the session need approval ([agents](../agents/agents.md#project-instruction-files)) |
-| `toolsets` | `core`, `memory`, `skills`, `schedule`, `delegate`, `board` | The tools it gets; a list replaces the default |
+| `toolsets` | `core`, `memory`, `skills`, `schedule`, `delegate`, `board`, `goals` | The tools it gets; a list replaces the default |
 | `web` | `true` | Use the provider's hosted web search and fetch |
 | `compact_at` | 600000 on `anthropic`, else 150000 | Prompt size that triggers compaction; `-1` turns it off |
 | `sandbox` | `none` | `none`, `docker` (with `docker: {image, network, cpus, memory, user}`) or `ssh` (with `ssh: {host, port, user, key_env, workdir}`) |
@@ -91,6 +92,8 @@ Plugins you've enabled add MCP servers, skills, hooks and commands to the loaded
 | `title_model` | `fast_model`, else the agent's chain | The model that writes session titles; `off` disables them |
 | `home`, `report_home` | | The agent's home chat (`CHANNEL:CONVERSATION[:THREAD]`) and what is reported there: `results` (default with a home), `all` or `off` ([multi-agent](../agents/multi-agent.md#teams-and-home-chats)) |
 | `budget` | | This agent's spending caps: `daily`, `monthly`, `per_turn` ([limits](../models/usage-and-limits.md#spending-limits)) |
+| `mission` | | What the agent is for, in a paragraph; goes into its system prompt after `SOUL.md` ([goals](../agents/goals.md)) |
+| `goals` | | Dated goals keyed by a stable name: `title`, `detail`, `measure`, `target`, `unit`, `baseline`, `due`, `checkin`, `report_to`, `ask`, `report`, `parent` ([goals](../agents/goals.md)) |
 | `trust`, `channel_allow`, `allow_tainted_exec` | | Lift the extra checks on chat-driven and tainted turns ([security](../deploy/security.md)) |
 | `allow` | none | Approval rules: simple command lines (`exact`, run in the workspace or exactly in `in`) and file tools in a folder (`tool`, `path`) that run without asking, only for a message you typed just now, one to one or on this computer; never in a tainted turn ([approvals](../agents/approvals.md#always-allow)) |
 | `trusted_write_paths` | none | Folders outside the workspace where the file tools may save notes without approval; never commands, scripts or hidden files ([approvals](../agents/approvals.md#trusted-folders-for-notes)) |

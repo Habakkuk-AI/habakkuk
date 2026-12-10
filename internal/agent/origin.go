@@ -61,7 +61,7 @@ type turnInfoKey struct{}
 // TurnInfo says what started the running turn, for approvers and the
 // turn policy (approval rules answer only for the owner's own turns).
 type TurnInfo struct {
-	Source string // SourceSchedule, SourceBoard, SourceA2A, or "" (TurnPayload.Source)
+	Source string // SourceSchedule, SourceBoard, SourceA2A, SourceGoal, or "" (TurnPayload.Source)
 	Task   string // names that work in one line (`scheduled task "inbox"`)
 	// Local: the owner started it on this machine (the CLI, the TUI, hk
 	// talk); TurnPayload.Local.

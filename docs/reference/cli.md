@@ -86,6 +86,9 @@ hk schedules [list|add|rm|pause|resume|run]
 hk board [list|show|add|done|cancel]
                                     the shared task board (add: -agent A -title T [-body B] [-after IDS] [-to CHANNEL:CHAT];
                                     done: ID -result R)
+hk goals [list|show|add|edit|checkin|pause|resume|done|drop|reopen|approve|export]
+                                    agents' goals and their check-ins (add: -agent A -title T [-target N -unit U
+                                    -due YYYY-MM-DD -checkin SPEC -to CHANNEL:CHAT]; list: [-agent A] [-all])
 hk meetings [list|show [-transcript] ID|leave ID]
                                     meetings Habakkuk attends (meeting_join): status, notes, transcript
 hk sessions [-agent A]              list recent sessions (imported ones are marked read-only)

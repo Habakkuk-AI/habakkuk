@@ -308,6 +308,10 @@ type Scheduler struct {
 	// OnFailure hears about a failed run: each prompt run whose turn
 	// failed, and a script's first failure in a row. Nil is none.
 	OnFailure func(id, name, status string)
+	// Goal runs the slot of a schedule named "goal:..." that a goal owns
+	// (goals.Runner.Handle): it builds the check-in and submits it with
+	// Submit. handled false runs the schedule as a plain one. Nil is none.
+	Goal func(ctx context.Context, j *jobs.Job, sc *Schedule, slot time.Time) (result string, handled bool, err error)
 }
 
 type payload struct {
@@ -563,12 +567,27 @@ func (s *Scheduler) Handle(ctx context.Context, j *jobs.Job, _ string) (string, 
 	if sc.Command != "" {
 		return s.handleScript(ctx, j, sc)
 	}
+	if s.Goal != nil && strings.HasPrefix(sc.Name, "goal:") {
+		if res, handled, err := s.Goal(ctx, j, sc, time.UnixMilli(p.Slot)); handled {
+			return res, err
+		}
+	}
 	if be := s.Runner.BudgetBlocked(sc.Agent); be != nil {
 		return s.skipForBudget(ctx, j, sc, be), nil
 	}
 	text := fmt.Sprintf("[Scheduled task %q (%s). Do it now and report the result; the user is not watching live.]\n%s",
 		sc.Name, sc.Spec, sc.Prompt)
-	return s.submit(ctx, j, sc, text, sc.Tainted)
+	turnID, _, err := s.Submit(ctx, j, sc, Run{Text: text, Tainted: sc.Tainted})
+	return turnID, err
+}
+
+// Run is the turn a slot starts: its text, whether it starts tainted, and
+// what to call it in home reports (default a scheduled task).
+type Run struct {
+	Text    string
+	Tainted bool
+	Source  string // agent.SourceSchedule when empty
+	Task    string
 }
 
 // skipForBudget skips a run whose agent has used up a spending limit,
@@ -585,24 +604,32 @@ func (s *Scheduler) skipForBudget(ctx context.Context, j *jobs.Job, sc *Schedule
 	return "skipped: " + be.Message
 }
 
-// submit runs text as a fresh session's first turn, replying to the
-// schedule's address. The turn ID derives from the job, so a rerun after a
-// crash finds the turn it already queued.
-func (s *Scheduler) submit(ctx context.Context, j *jobs.Job, sc *Schedule, text string, tainted bool) (string, error) {
+// Submit runs a slot's turn as a fresh session's first turn, replying to
+// the schedule's address, and returns the turn's id and its session. The
+// turn ID derives from the job, so a rerun after a crash finds the turn it
+// already queued; its session is then "".
+func (s *Scheduler) Submit(ctx context.Context, j *jobs.Job, sc *Schedule, run Run) (string, string, error) {
 	turnID := "turn_" + j.ID
 	if existing, err := s.Queue.Get(ctx, turnID); err == nil && existing != nil {
-		return turnID, nil // already queued before a crash
+		return turnID, "", nil // already queued before a crash
 	}
 	sess, err := s.Runner.NewSession(ctx, sc.Agent)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if _, err := s.Runner.SubmitTurn(ctx, agent.Turn{ID: turnID, Session: sess.ID, Text: text, Origin: sc.DeliverTo,
-		Background: true, Source: agent.SourceSchedule, Task: fmt.Sprintf("scheduled task %q", sc.Name), Tainted: tainted || sc.Tainted}); err != nil {
-		return "", err
+	source, task := run.Source, run.Task
+	if source == "" {
+		source = agent.SourceSchedule
+	}
+	if task == "" {
+		task = fmt.Sprintf("scheduled task %q", sc.Name)
+	}
+	if _, err := s.Runner.SubmitTurn(ctx, agent.Turn{ID: turnID, Session: sess.ID, Text: run.Text, Origin: sc.DeliverTo,
+		Background: true, Source: source, Task: task, Tainted: run.Tainted || sc.Tainted}); err != nil {
+		return "", "", err
 	}
 	if s.Wake != nil {
 		s.Wake()
 	}
-	return turnID, nil
+	return turnID, sess.ID, nil
 }
