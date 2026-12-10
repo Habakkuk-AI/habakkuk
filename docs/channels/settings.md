@@ -22,7 +22,7 @@ hk pair 4KX9QT
 Once you run that, the sender can talk from then on. To see who you are to the bot and how you got access, send `/whoami` in a chat.
 
 > [!WARNING]
-> `allow_from: ["*"]` lets everyone in. Those senders are **guests**. A guest never gets the risky tools on their own: commands, writes outside the workspace, the browser on private addresses, and computer use. A guest also can't answer your approvals, and can't use `/remember`, `/forget` or `/agent`. `hk security` flags open channels. See [Security](../deploy/security.md).
+> `allow_from: ["*"]` lets everyone in. Those senders are **guests**. A guest never gets the risky tools on their own: commands, writes outside the workspace, the browser on private addresses, computer use, and handing work to another agent. A guest also can't answer your approvals, and can't use `/remember`, `/forget` or `/agent`. `hk security` flags open channels. See [Security](../deploy/security.md).
 
 ### Guests who need something risky
 

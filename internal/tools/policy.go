@@ -21,6 +21,13 @@ const (
 	CapWrite    Capability = "write"    // file writes outside the workspace
 	CapComputer Capability = "computer" // the computer toolsets
 	CapBrowser  Capability = "browser"  // the browser on loopback or private addresses
+	// CapDelegate is handing a task to another configured agent, which may
+	// have toolsets, a workspace and memory the asking agent does not.
+	// Only guests are held for it: the owner's sub-turn runs under the
+	// policy of the chat it came from, like any of the owner's turns. It
+	// is not in Capabilities, since channel_allow has nothing to say
+	// about it.
+	CapDelegate Capability = "delegate"
 )
 
 // Capabilities lists every Capability, in the order reports show them.
@@ -170,6 +177,11 @@ func gate(ctx context.Context, env *Env, t Tool, cp Capability, risk Risk, call 
 			return "", true, confirmByHuman(ctx, env, call, why, CauseGuest)
 		}
 		return "", true, fmt.Errorf("%w: %s (%s) is not available to messages from people other than the owner; tell the user the owner has to do this", ErrDenied, call.ToolName, cp)
+	}
+	if cp == CapDelegate {
+		// The owner's own request: the sub-turn inherits the chat it came
+		// from, and its calls meet that chat's policy there.
+		return "", false, nil
 	}
 	if env.Mode == ModeReadOnly && risk != RiskRead {
 		return "", false, nil // the mode denies it anyway

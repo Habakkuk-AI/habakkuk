@@ -24,8 +24,8 @@ type AgentPolicy struct {
 	// GuestDMsOff are the open channels where guests are heard in groups
 	// only (guest_dms: off).
 	GuestDMsOff []string
-	Home     string // the agent's home chat
-	Webhooks       []string
+	Home        string // the agent's home chat
+	Webhooks    []string
 	// Allowed are the capabilities the owner's channel turns use without
 	// approval; Gated those that need it.
 	Allowed, Gated   []string
@@ -101,7 +101,7 @@ func (p AgentPolicy) Lines() []string {
 		if len(p.Open) > 0 {
 			guests = "senders let in by allow_from \"*\" on " + strings.Join(p.Open, ", ")
 		}
-		out = append(out, fmt.Sprintf("  guests (%s): %s denied", guests, strings.Join(config.SecurityCapabilities, ", ")))
+		out = append(out, fmt.Sprintf("  guests (%s): %s and delegating to another agent denied", guests, strings.Join(config.SecurityCapabilities, ", ")))
 		if len(p.GuestAsk) > 0 {
 			out = append(out, fmt.Sprintf("    except on %s (guest_approvals: home): each such call asks the owner in %s", strings.Join(p.GuestAsk, ", "), p.Home))
 		}
