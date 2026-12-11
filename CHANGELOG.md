@@ -18,6 +18,10 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 - **`agents.<name>.description`**: a sentence on what the agent does, shown in the dashboard and never sent to the model.
 - **Guests' risky requests can ask you.** A sender let in by `allow_from: ["*"]` used to be refused anything risky, such as a command, and you never heard about it. Set `guest_approvals: home` on the channel and each such call asks you in the agent's home chat instead. It says that someone else asked, where, and what they wrote. The guest is told it's waiting on you. Every call asks: no reviewer, no saved rule and no **Always allow**. It needs a `home` on the agent; without one, or with the default `deny`, guests are refused as before. `hk security` lists the channels set this way. See [Guests who need something risky](docs/channels/settings.md#guests-who-need-something-risky).
 
+### Fixed
+
+- **A board card and a turn in its session no longer collide.** When a card started a background process and the process ended, the turn that reported it could run while the card's own turn was still going. Both wrote to the same transcript, one failed with a constraint error and retried, and the chat it belonged to waited. A card's job now carries its session as its serial key, so other turns in that session wait for it.
+
 ### Security
 
 - **Guests can't hand work to another agent.** `delegate` is a network tool, so a guest's turn could have a team agent pass a task to another configured agent with more toolsets, its own workspace and its own memory. Handing work to a different agent is now refused in a guest's turn, or asks you in the agent's home chat with `guest_approvals: home`. A copy of the same agent isn't held. Approved, the task still runs as the guest's turn in the other agent. Your own requests hand off as before, so a read-only agent you keep for your team can pass your requests on to your main agent. `hk security` reports it. See [Strangers never get them](docs/deploy/security.md#strangers-never-get-them).
