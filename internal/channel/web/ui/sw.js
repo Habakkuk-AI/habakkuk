@@ -4,7 +4,7 @@
 // keeps only the app shell (this page's own static files, which hold no
 // data); API responses, transcripts and everything else private are never
 // cached.
-const CACHE = "habakkuk-shell-v5";
+const CACHE = "habakkuk-shell-v6";
 const SHELL = ["./", "app.js", "nodes.js", "office.js", "pair.html", "app.css", "icon.svg", "icon-192.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => {

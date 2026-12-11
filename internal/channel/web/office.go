@@ -168,11 +168,12 @@ func officeStep(tool string) (room, step string) {
 
 // officeAgent is one person on the floor.
 type officeAgent struct {
-	Name string `json:"name"`
-	Room string `json:"room"`
-	Step string `json:"step"`           // what it is doing, in a few plain words
-	Task string `json:"task,omitempty"` // the chat's title, when a model or the user gave it one
-	With string `json:"with,omitempty"` // the other agent in a meeting
+	Name    string `json:"name"`
+	Display string `json:"display,omitempty"` // the name the user gave it, when it has one
+	Room    string `json:"room"`
+	Step    string `json:"step"`           // what it is doing, in a few plain words
+	Task    string `json:"task,omitempty"` // the chat's title, when a model or the user gave it one
+	With    string `json:"with,omitempty"` // the other agent in a meeting
 }
 
 type officeView struct {
@@ -561,7 +562,12 @@ func (s *Server) officeNow(ctx context.Context) (officeView, error) {
 		}
 		return sess.Agent, officeTitle(sess)
 	}
-	return officeView{Rooms: officeRooms, Agents: s.office.view(s.agentNames(), q, agentOf)}, nil
+	agents := s.office.view(s.agentNames(), q, agentOf)
+	names := s.displayNames()
+	for i := range agents {
+		agents[i].Display = names[agents[i].Name]
+	}
+	return officeView{Rooms: officeRooms, Agents: agents}, nil
 }
 
 // officeSnapshot answers where every agent is now.

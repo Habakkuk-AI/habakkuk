@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/habakkuk-ai/habakkuk/internal/agent"
 	"github.com/habakkuk-ai/habakkuk/internal/config"
 	"github.com/habakkuk-ai/habakkuk/internal/core/jobs"
 	"github.com/habakkuk-ai/habakkuk/internal/knowledge/memory"
@@ -203,6 +204,22 @@ func (s *Server) agentNames() []string {
 	return names
 }
 
+// displayNames maps each agent that has a chosen name (IDENTITY.md, set in
+// chat or by hand) to that name, so the dashboard shows the names the user
+// gave them. Agents without one are left out and keep their config name.
+func (s *Server) displayNames() map[string]string {
+	out := map[string]string{}
+	for name, spec := range s.Gateway.Runner.Agents {
+		if spec == nil || spec.Dir == "" {
+			continue
+		}
+		if id, ok := agent.ReadIdentity(spec.Dir); ok && id.Name != name {
+			out[name] = id.Name
+		}
+	}
+	return out
+}
+
 // knownAgent writes a 404 and returns false when name is not configured.
 func (s *Server) knownAgent(w http.ResponseWriter, name string) bool {
 	if _, ok := s.Gateway.Runner.Agents[name]; !ok {
@@ -239,6 +256,7 @@ func (s *Server) appInfo(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"account":       s.Account,
 		"agents":        s.agentNames(),
+		"names":         s.displayNames(),
 		"default":       def,
 		"transcription": s.Gateway.Transcribe != nil,
 		"speech":        s.Gateway.Speech != nil,

@@ -251,7 +251,7 @@ function go(hash) { if (location.hash === hash) route(); else location.hash = ha
 function agentSelect(value, opts = {}) {
   const sel = h("select", { "aria-label": "Agent" });
   if (opts.any) sel.append(h("option", { value: "" }, opts.any));
-  for (const a of app?.agents || []) sel.append(h("option", { value: a, selected: a === value }, a));
+  for (const a of app?.agents || []) sel.append(h("option", { value: a, selected: a === value }, nm(a)));
   if (value != null) sel.value = value;
   return sel;
 }
@@ -308,7 +308,7 @@ pages.overview = view => {
     if (o.holds && o.holds.length) {
       view.append(h("div", { class: "panel" }, h("h2", {}, "Stopped by the owner"),
         h("ul", { class: "list" }, o.holds.map(x => h("li", {}, h("div", { class: "row" },
-          badge("stopped", "bad"), h("strong", {}, x.all ? "Every agent" : x.agent),
+          badge("stopped", "bad"), h("strong", {}, x.all ? "Every agent" : nm(x.agent)),
           h("span", { class: "grow" }), h("span", { class: "muted small", title: when(x.since) }, "stopped " + ago(x.since)))))),
         h("p", { class: "muted small" }, "Nothing new starts and no schedule runs. Messages wait. Run ", h("code", {}, "hk resume"),
           " in a terminal or send /resume in a chat to carry on.")));
@@ -330,12 +330,12 @@ pages.overview = view => {
     view.append(h("div", { class: "panel" }, h("h2", {}, "Running now"),
       o.running.length ? table(["Kind", "Agent", "Job", "Started"],
         o.running.map(j => h("tr", j.session ? { class: "click", onclick: () => go("#/sessions/" + j.session) } : {},
-          h("td", {}, j.kind), h("td", {}, j.agent), h("td", { class: "mono small" }, j.id),
+          h("td", {}, j.kind), h("td", {}, nm(j.agent)), h("td", { class: "mono small" }, j.id),
           h("td", { title: when(j.updated_at) }, ago(j.updated_at)))))
         : h("div", { class: "empty" }, "Nothing is running.")));
     view.append(h("div", { class: "panel" }, h("h2", {}, "Recent errors"),
       o.errors.length ? h("ul", { class: "list" }, o.errors.map(j => h("li", j.session ? { class: "click", onclick: () => go("#/sessions/" + j.session) } : {},
-        h("div", { class: "row" }, badge(j.status, stateKind(j.status)), h("strong", {}, j.kind), h("span", { class: "muted" }, j.agent),
+        h("div", { class: "row" }, badge(j.status, stateKind(j.status)), h("strong", {}, j.kind), h("span", { class: "muted" }, nm(j.agent)),
           h("span", { class: "grow" }), h("span", { class: "muted small", title: when(j.updated_at) }, ago(j.updated_at))),
         h("div", { class: "small err" }, j.error))))
         : h("div", { class: "empty" }, "No errors in the last week.")));
@@ -502,7 +502,7 @@ pages.chat = (view, [want]) => {
     list.textContent = "";
     for (const c of convs) {
       list.append(h("li", { class: c.id === current ? "on" : "", onclick: () => { open(c.id); convPane.classList.remove("open"); } },
-        h("span", {}, c.title || c.id), c.agent ? h("small", {}, c.agent) : null,
+        h("span", {}, c.title || c.id), c.agent ? h("small", {}, nm(c.agent)) : null,
         h("button", { type: "button", class: "icon small", title: "Remove from this list", onclick: e => {
           e.stopPropagation();
           convs = convs.filter(x => x.id !== c.id);
@@ -945,13 +945,13 @@ pages.sessions = (view, [id, seq]) => {
       out.textContent = "";
       if (j.hits) {
         out.append(j.hits.length ? h("ul", { class: "list" }, j.hits.map(x => h("li", { class: "click", onclick: () => go(`#/sessions/${x.session}/${x.seq}`) },
-          h("div", { class: "row" }, h("strong", { class: "grow" }, x.title || x.session), badge(x.agent), h("span", { class: "muted small" }, ago(x.at))),
+          h("div", { class: "row" }, h("strong", { class: "grow" }, x.title || x.session), badge(nm(x.agent)), h("span", { class: "muted small" }, ago(x.at))),
           h("div", { class: "snippet" }, x.role + ": " + x.snippet))))
           : h("div", { class: "empty" }, "No matches."));
       } else {
         out.append(j.sessions.length ? table(["Title", "Agent", "Updated"], j.sessions.map(x =>
           h("tr", { class: "click", onclick: () => go("#/sessions/" + x.id) },
-            h("td", {}, x.title || h("span", { class: "muted mono small" }, x.id)), h("td", {}, x.agent),
+            h("td", {}, x.title || h("span", { class: "muted mono small" }, x.id)), h("td", {}, nm(x.agent)),
             h("td", { title: when(x.updated_at) }, ago(x.updated_at)))))
           : emptyState("No sessions yet. Every conversation, from any channel, shows up here.", h("a", { class: "btn small", href: "#/chat" }, "Start a chat")));
       }
@@ -984,7 +984,7 @@ async function transcript(view, id, seq) {
   view.textContent = "";
   view.append(h("div", { class: "toolbar" },
     h("a", { href: "#/sessions", class: "btn" }, "Back"),
-    h("div", { class: "grow muted small" }, `${sess.agent} · ${sess.id} · started ${when(sess.created_at)}`),
+    h("div", { class: "grow muted small" }, `${nm(sess.agent)} · ${sess.id} · started ${when(sess.created_at)}`),
     h("button", { type: "button", class: "btn", onclick: () => download(`sessions/${encodeURIComponent(id)}/export`, id + ".md") }, "Export")));
   if (j.compaction) {
     view.append(h("details", { class: "panel" }, h("summary", {}, `Summary of messages before #${j.compaction.keep_from}`), md(j.compaction.summary)));
@@ -1126,7 +1126,7 @@ pages.schedules = view => {
         };
         return h("tr", {},
           h("td", {}, h("strong", {}, sc.name), h("div", { class: "small" }, plainWhat(sc)),
-            h("details", { class: "more" }, h("summary", {}, "Details"), h("div", { class: "small muted" }, "Agent: " + sc.agent),
+            h("details", { class: "more" }, h("summary", {}, "Details"), h("div", { class: "small muted" }, "Agent: " + nm(sc.agent)),
               sc.command ? h("div", { class: "small snippet mono" }, sc.command) : null, sc.prompt ? h("div", { class: "small snippet" }, sc.prompt) : null)),
           h("td", { class: "small", title: sc.spec }, plainWhen(sc.spec)),
           h("td", { class: "small", title: when(sc.next_run) }, sc.enabled ? ago(sc.next_run) : badge("paused")),
@@ -1364,7 +1364,7 @@ pages.approvals = view => {
       h("p", { class: "small muted" }, "Calls an agent makes without asking, saved by Always allow or set in agents.<name>.allow. An exec rule is one simple command in one folder. Rules answer only for a message you typed just now as plain text, one to one or here, and a rule saved in a chat applies in that chat only. They never apply to schedules, voice, board cards, sub-agents, the API or another agent's task, nor after anything but your own words came in."));
     if (!j.rules.length) { rules.append(h("div", { class: "empty" }, "No rules yet.")); return; }
     rules.append(table(["Agent", "Covers", "From", ""], j.rules.map(r => h("tr", {},
-      h("td", {}, r.agent),
+      h("td", {}, nm(r.agent)),
       h("td", { class: "mono small" }, r.text),
       h("td", { class: "small muted" }, r.source + (r.added ? " · " + r.added.slice(0, 10) : ""),
         h("div", {}, "applies " + r.where + (r.saved_by ? ", saved by " + r.saved_by : ""))),
@@ -1740,7 +1740,7 @@ function agentCard(a, j) {
   const monthly = h("input", { type: "number", min: "0", step: "1", value: a.monthly || "", placeholder: "no limit", style: "max-width:120px" });
   const save = h("button", { type: "submit", class: "primary", disabled: !j.writable }, "Save");
   const f = h("form", { class: "panel agentcard" },
-    h("div", { class: "row" }, h("h2", { class: "grow" }, a.name),
+    h("div", { class: "row" }, h("h2", { class: "grow" }, nm(a.name)),
       a.permission ? badge(a.permission === "full" ? "full access" : a.permission, a.permission === "full" ? "warn" : "") : null),
     h("div", { class: "desc" }, a.description || h("span", { class: "muted" }, "No description yet")),
     h("div", { class: "small muted" }, "Answers in"),
@@ -1757,7 +1757,7 @@ function agentCard(a, j) {
   f.addEventListener("submit", async e => {
     e.preventDefault();
     const toolsets = j.toolsets.filter(ts => boxes[ts].checked);
-    if (!toolsets.includes("core") && !confirm(`Without "Files, commands and documents", ${a.name} can only talk. Save anyway?`)) return;
+    if (!toolsets.includes("core") && !confirm(`Without "Files, commands and documents", ${nm(a.name)} can only talk. Save anyway?`)) return;
     const body = {
       description: desc.value, model: model.value.trim(), fallbacks: backups.get(), home: home.value.trim(), report_home: report.value,
       daily: +daily.value || 0, monthly: +monthly.value || 0,
@@ -1767,7 +1767,7 @@ function agentCard(a, j) {
     save.disabled = true;
     try {
       const r = await api("agents/" + encodeURIComponent(a.name), { method: "PUT", body });
-      toast(`Saved ${a.name}`);
+      toast(`Saved ${nm(a.name)}`);
       showRestart(r);
     } catch (err) { fail(err); } finally { save.disabled = false; }
   });
@@ -1792,7 +1792,7 @@ pages.routing = async view => {
 function routingPanel(c, j) {
   const pickAgent = (value, label) => {
     const sel = h("select", { "aria-label": label, disabled: !j.writable });
-    for (const a of j.agents) sel.append(h("option", { value: a, selected: a === value }, a));
+    for (const a of j.agents) sel.append(h("option", { value: a, selected: a === value }, nm(a) === a ? a : `${nm(a)} (${a})`));
     sel.value = value;
     return sel;
   };
@@ -1881,6 +1881,8 @@ function ringCard(pct, big, label) {
 }
 function initials(name) { return (name || "?").split(/[-_\s]+/).map(w => w[0]).join("").slice(0, 2).toUpperCase(); }
 function cap(name) { return name ? name[0].toUpperCase() + name.slice(1) : ""; }
+// nm is the name the user gave an agent (its IDENTITY.md), else its config name.
+function nm(key) { return (app && app.names && app.names[key]) || key; }
 
 pages.home = view => {
   view.className = "home";
@@ -1953,7 +1955,7 @@ pages.home = view => {
         try { await api("approvals/" + a.id, { method: "POST", body: { approve: ok } }); toast(ok ? "Approved" : "Denied"); load(); } catch (err) { fail(err); }
       };
       needs.append(h("div", {},
-        h("div", { class: "what" }, h("div", { class: "q" }, String(a.summary || a.tool).split("\n")[0]), h("div", { class: "sub" }, `${a.agent || ""} · waiting ${ago(a.since).replace(" ago", "")}`)),
+        h("div", { class: "what" }, h("div", { class: "q" }, String(a.summary || a.tool).split("\n")[0]), h("div", { class: "sub" }, `${nm(a.agent || "")} · waiting ${ago(a.since).replace(" ago", "")}`)),
         h("button", { type: "button", class: "btn small", onclick: () => decide(false) }, "No"),
         h("button", { type: "button", class: "primary small", onclick: () => decide(true) }, "Yes")));
     }
@@ -1962,8 +1964,8 @@ pages.home = view => {
     const busy = new Set((o?.running || []).map(r => r.agent));
     const spend = Object.fromEntries((us?.by_agent || []).map(r => [r.key, r.cost]));
     for (const a of tm?.agents || []) {
-      team.append(h("div", { class: "member" }, h("div", { class: "avatar" }, initials(a.name)),
-        h("div", { style: "min-width:0" }, h("div", { class: "row", style: "gap:6px" }, h("strong", {}, cap(a.name)), h("span", { class: "dotstate " + (busy.has(a.name) ? "busy" : "ok") })),
+      team.append(h("div", { class: "member" }, h("div", { class: "avatar" }, initials(nm(a.name))),
+        h("div", { style: "min-width:0" }, h("div", { class: "row", style: "gap:6px" }, h("strong", {}, cap(nm(a.name))), h("span", { class: "dotstate " + (busy.has(a.name) ? "busy" : "ok") })),
           h("div", { class: "sub small muted", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }, busy.has(a.name) ? "Working now" : (a.description || "Ready"))),
         h("span", { class: "small muted" }, money(spend[a.name] || 0))));
     }
@@ -1985,8 +1987,8 @@ pages.home = view => {
     const ss = (se?.sessions || []).slice(0, 6);
     if (!ss.length) recent.append(h("div", {}, h("span", { class: "what sub" }, "Nothing yet today.")));
     for (const x of ss) recent.append(h("div", { class: "click", onclick: () => go("#/sessions/" + x.id) },
-      h("span", { class: "avatar", style: "width:26px;height:26px;border-radius:8px;font-size:11px" }, initials(x.agent)),
-      h("div", { class: "what" }, h("div", {}, x.title || "Untitled chat"), h("div", { class: "sub" }, cap(x.agent))), h("span", { class: "sub" }, ago(x.updated_at))));
+      h("span", { class: "avatar", style: "width:26px;height:26px;border-radius:8px;font-size:11px" }, initials(nm(x.agent))),
+      h("div", { class: "what" }, h("div", {}, x.title || "Untitled chat"), h("div", { class: "sub" }, cap(nm(x.agent)))), h("span", { class: "sub" }, ago(x.updated_at))));
   };
   every(10000, load);
 };
