@@ -28,9 +28,10 @@ Every message an agent handles is a **turn**. A turn is a durable job: it runs t
 - [Permissions and approvals](approvals.md): what an agent may do on its own, plus the reviewer model, hooks and safety guards.
 - [Sessions and chat commands](sessions.md): how sessions work (titles, compaction, fork and rewind, standing goals) and the `/` commands.
 - [Retros](retros.md): an agent looks back over its own work, finds causes in the evidence, and proposes changes for you to approve.
+- [Goals](goals.md): give an agent a mission and dated goals; it checks in on a cadence, re-plans and reports, with no schedules to write.
 
 ## Defaults worth knowing
 
-- If you don't set `toolsets`, an agent gets `core`, `memory`, `skills`, `schedule`, `delegate` and `board`. If your config does list `toolsets`, the agent gets exactly that list.
+- If you don't set `toolsets`, an agent gets `core`, `memory`, `skills`, `schedule`, `delegate`, `board` and `goals`. If your config does list `toolsets`, the agent gets exactly that list.
 - The default permission mode is `workspace`. Reads and writes inside the workspace run on their own, and commands ask first.
 - A message from a chat app needs approval before it can run commands, even in `full` mode. That changes only if you opt in with `trust: full`. See [Security](../deploy/security.md).

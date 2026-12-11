@@ -75,7 +75,7 @@ func TestControlTeamShowsAgentsAndWhereTheyAnswer(t *testing.T) {
 	if len(answers) != 1 || answers[0].(map[string]any)["label"] != "Sales group" {
 		t.Fatalf("sales answers = %v", answers)
 	}
-	if byName["habakkuk"]["default_toolsets"] != true || len(list(byName["habakkuk"], "toolsets")) != 6 {
+	if byName["habakkuk"]["default_toolsets"] != true || len(list(byName["habakkuk"], "toolsets")) != 7 {
 		t.Fatalf("habakkuk should show the default toolsets: %v", byName["habakkuk"])
 	}
 	toolsets := list(j, "toolsets")

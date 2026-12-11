@@ -168,7 +168,7 @@ func TestDefaultToolsets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(cfg.Agents["habakkuk"].Toolsets, ","); got != "core,memory,skills,schedule,delegate,board" {
+	if got := strings.Join(cfg.Agents["habakkuk"].Toolsets, ","); got != "core,memory,skills,schedule,delegate,board,goals" {
 		t.Fatalf("default toolsets = %s", got)
 	}
 	// A config that lists toolsets keeps exactly its list.

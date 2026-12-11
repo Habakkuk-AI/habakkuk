@@ -67,7 +67,7 @@ func (s *Scheduler) handleScript(ctx context.Context, j *jobs.Job, sc *Schedule)
 			sc.Name, sc.Spec, silentMarker, sc.Prompt, out)
 		// Script output (a feed, an inbox) is outside content: the turn
 		// that reads it starts tainted.
-		turnID, err := s.submit(ctx, j, sc, text, true)
+		turnID, _, err := s.Submit(ctx, j, sc, Run{Text: text, Tainted: true})
 		if err != nil {
 			return "", err
 		}
