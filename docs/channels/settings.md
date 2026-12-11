@@ -268,3 +268,23 @@ hk send -to CHANNEL:CHAT[:THREAD] [-file PATH] TEXT
 | `twitch` | chat messages | chat messages, threaded replies | no | no | `@login` or `login:` |
 
 On every platform, you can answer an approval by typing **yes** or **no**. Platforms with buttons show Approve and Deny too.
+
+## No dashes in chat messages
+
+Models like em dashes, and some people never want to see one. Telling the agent in its `SOUL.md` helps, but models still slip. Set this at the top level of `config.yaml` and Habakkuk takes them out of the text itself, on the way to the chat:
+
+```yaml
+dashes: replace   # default keep
+```
+
+It applies to every channel and every message an agent sends: replies, deliveries, progress messages, approval prompts and file captions. It doesn't change what the agent wrote in its session, only what the chat shows.
+
+| Written | Sent |
+|---|---|
+| `It's off now — it spent $14.` | `It's off now, it spent $14.` |
+| `Open 9–5` | `Open 9 to 5` |
+| `— first item` at the start of a line | `- first item` |
+| `Rent · Food · Bus` | `Rent, Food, Bus` |
+| `Done -- shipped.` | `Done, shipped.` |
+
+Hyphenated words such as `well-known` stay as they are, and so do code spans and code blocks. The setting is read when `hk serve` starts, so restart it after changing it.

@@ -82,7 +82,7 @@ func (g *Gateway) sendChoice(ctx context.Context, to Address, markdown string, r
 		return errNoAdapter
 	}
 	if bs, ok := a.(ButtonSender); ok && len(rows) > 0 && utf8.RuneCountInString(markdown) <= chunkLimit(a) {
-		err := bs.SendButtons(ctx, to, render(a, markdown), rows)
+		err := bs.SendButtons(ctx, to, g.render(a, markdown), rows)
 		if err == nil {
 			return nil
 		}

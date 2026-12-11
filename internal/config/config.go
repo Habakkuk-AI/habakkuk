@@ -81,6 +81,11 @@ type Config struct {
 	// es, pt, de, yo, ar, zh, ja, hi); a channel's language overrides it.
 	// Default English. Models answer in the user's language regardless.
 	Language string `yaml:"language"`
+	// Dashes is what happens to dashes in the text agents send to chats:
+	// "keep" (the default) sends it as written; "replace" turns em and en
+	// dashes, spaced double hyphens and middle dots into commas, "to" or
+	// plain hyphens before sending. Code spans and blocks are left alone.
+	Dashes string `yaml:"dashes"`
 	// Nodes lets other devices lend capabilities (nodes.go); nil is off.
 	Nodes *Nodes `yaml:"nodes"`
 	// Budget caps model spending for the whole install (budget.go); nil

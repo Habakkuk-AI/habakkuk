@@ -78,6 +78,9 @@ func (c *Config) NodesURL() string {
 // validateNodes checks the nodes section and the language settings.
 func (c *Config) validateNodes() []error {
 	var errs []error
+	if c.Dashes != "" && c.Dashes != "keep" && c.Dashes != "replace" {
+		errs = append(errs, fmt.Errorf("dashes %q is not keep or replace", c.Dashes))
+	}
 	if !i18n.Known(c.Language) {
 		errs = append(errs, fmt.Errorf("language %q is not one Habakkuk has text for (%s)", c.Language, strings.Join(i18n.Supported(), ", ")))
 	}
