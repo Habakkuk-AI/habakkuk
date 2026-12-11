@@ -799,7 +799,7 @@ void main() {
       const seat = R.id === "desk" ? R.seats[idx] || seatFor(R, idx) : seatFor(R, n);
       let p = people[a.name];
       if (!p) {
-        const tag = h("div", { class: "o-name" }, a.name);
+        const tag = h("div", { class: "o-name" }, a.display || a.name);
         const bubble = h("div", { class: "o-bubble" });
         labels.append(tag, bubble);
         p = people[a.name] = { pos: [seat[0], seat[1]], pts: [], room: R.id, seat, arrived: 0, timer: 0, wantKey: "", idx, step: 0, ang: seat[2] || 0, tag, bubble, glyphRoom: "" };
@@ -1000,7 +1000,7 @@ void main() {
       const p = people[name];
       if (!p || !p.info) return;
       tip.textContent = "";
-      tip.append(h("strong", {}, cap(name)), h("span", { class: "muted small" }, " " + where(p.info.room)), h("div", {}, line(p.info)));
+      tip.append(h("strong", {}, p.info.display || cap(name)), h("span", { class: "muted small" }, " " + where(p.info.room)), h("div", {}, line(p.info)));
       tip.hidden = false;
       const at = p.screen || [W / 2, H / 2];
       tip.style.left = Math.max(8, Math.min(W - tip.offsetWidth - 8, at[0] - tip.offsetWidth / 2)) + "px";
@@ -1045,7 +1045,7 @@ void main() {
         const sw = h("span", { class: "swatch" });
         sw.style.background = colours[a.name].colour;
         who.append(h("div", { class: "click", onclick: () => { if (!gl) return; pinned = a.name; showTip(a.name); floor.scrollIntoView({ block: "nearest", behavior: "smooth" }); } },
-          sw, h("div", { class: "what" }, h("div", {}, h("strong", {}, cap(a.name)), " ", h("span", { class: "muted small" }, NAMES[a.room] || a.room)),
+          sw, h("div", { class: "what" }, h("div", {}, h("strong", {}, a.display || cap(a.name)), " ", h("span", { class: "muted small" }, NAMES[a.room] || a.room)),
             h("div", { class: "sub" }, line(a)))));
       }
       key.textContent = "";
