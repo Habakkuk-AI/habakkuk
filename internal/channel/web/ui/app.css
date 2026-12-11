@@ -323,3 +323,32 @@ nav#nav a.on::before { display: none; }
 nav#nav a .count { margin-left: auto; }
 .metric .n { font-size: 26px; }
 .hero .clock { font-size: 84px; }
+
+/* Office: the team as small 3D people on an office floor (office.js).
+   The floor is WebGL; names, room signs and bubbles are laid over it. */
+.office-floor { position: relative; margin-top: 6px; border-radius: 14px; overflow: hidden; }
+canvas.office3d { display: block; width: 100%; height: 420px; touch-action: none; cursor: grab; outline: none; }
+canvas.office3d.grabbing { cursor: grabbing; }
+canvas.office3d.pointing { cursor: pointer; }
+canvas.office3d:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.o-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.o-labels > div { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
+.o-name { font: 500 11px/1.2 system-ui, sans-serif; color: var(--text); padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); border: 1px solid var(--line); }
+.o-room { display: flex; align-items: baseline; gap: 5px; padding: 2px 7px; border-radius: 4px; color: var(--text);
+  background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--line); }
+.o-room b { font: 600 9px/1.3 system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; }
+.o-room span { font: 400 9px/1.3 system-ui, sans-serif; color: var(--muted); }
+.o-bubble { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
+@media (max-width: 640px) { .o-name { font-size: 10px; } .o-room { padding: 1px 5px; } .o-room span { display: none; } }
+.o-bubble svg { width: 14px; height: 14px; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.office-tip { position: absolute; z-index: 2; max-width: 320px; padding: 8px 11px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
+  box-shadow: var(--shadow); font-size: 13px; pointer-events: none; }
+.office-below { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.office-below > .panel { margin: 0; }
+.office-below summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.office-key { margin-top: 8px; }
+.office-page .swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.office-page .lines > div.click { cursor: pointer; }
+@media (max-width: 900px) { .office-below { grid-template-columns: 1fr; } }

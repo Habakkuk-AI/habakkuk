@@ -4,8 +4,8 @@
 // keeps only the app shell (this page's own static files, which hold no
 // data); API responses, transcripts and everything else private are never
 // cached.
-const CACHE = "habakkuk-shell-v4";
-const SHELL = ["./", "app.js", "nodes.js", "pair.html", "app.css", "icon.svg", "icon-192.png", "manifest.webmanifest"];
+const CACHE = "habakkuk-shell-v5";
+const SHELL = ["./", "app.js", "nodes.js", "office.js", "pair.html", "app.css", "icon.svg", "icon-192.png", "manifest.webmanifest"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

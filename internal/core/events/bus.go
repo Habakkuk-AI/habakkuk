@@ -37,6 +37,7 @@ type Event struct {
 type Bus struct {
 	mu   sync.Mutex
 	subs map[string]map[chan Event]struct{}
+	all  map[chan Event]struct{} // SubscribeAll: every session's events
 }
 
 func NewBus() *Bus { return &Bus{subs: map[string]map[chan Event]struct{}{}} }
@@ -60,6 +61,24 @@ func (b *Bus) Subscribe(session string) (<-chan Event, func()) {
 	}
 }
 
+// SubscribeAll returns a channel of every session's events and a cancel
+// func, for a view of the whole team (the dashboard's office). Like
+// Subscribe, a full channel drops events rather than block a turn.
+func (b *Bus) SubscribeAll() (<-chan Event, func()) {
+	ch := make(chan Event, 256)
+	b.mu.Lock()
+	if b.all == nil {
+		b.all = map[chan Event]struct{}{}
+	}
+	b.all[ch] = struct{}{}
+	b.mu.Unlock()
+	return ch, func() {
+		b.mu.Lock()
+		delete(b.all, ch)
+		b.mu.Unlock()
+	}
+}
+
 func (b *Bus) Publish(e Event) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -67,6 +86,12 @@ func (b *Bus) Publish(e Event) {
 		select {
 		case ch <- e:
 		default: // drop rather than block the turn
+		}
+	}
+	for ch := range b.all {
+		select {
+		case ch <- e:
+		default:
 		}
 	}
 }

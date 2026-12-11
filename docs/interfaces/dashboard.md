@@ -25,6 +25,7 @@ Open `http://127.0.0.1:8484/app/` and you get a control dashboard. It's meant fo
 - **Who answers where** picks the main agent of each chat channel and gives single chats (a Slack channel, a Telegram group) to another agent. Each chat gets a name for people, kept as a comment in `config.yaml`.
 - **Schedules** reads in plain words ("Tuesdays and Thursdays at 10am", "Every 15 minutes"), with what each one does; the exact command and prompt are under **Details**.
 - **Skills** has a **Turn off** and **Turn on** button for each skill. It applies to every agent at once, and nothing is deleted.
+- **Office** shows your team as people in a 3D office building, walking to the room that fits what each agent is doing. See [Office](office.md).
 - **Chat** shows tool calls as they happen. It sends files as attachments and voice recordings for transcription, and it reads replies aloud through `tts`. With `realtime:` it also offers Live mode (see [Voice](../tools/voice.md#live-mode-in-the-dashboard)).
 - **Approvals** that are waiting in any chat can be answered from the dashboard. The same page lists each agent's saved approval rules, the calls it makes without asking, and you can remove one. See [Always allow](../agents/approvals.md#always-allow).
 - **Status** has channel health, the queue, what is running and recent errors. **Sessions**, **Board**, **Memory**, **Usage** and **Nodes** are there too.

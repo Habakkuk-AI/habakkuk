@@ -238,6 +238,15 @@ These are the tool calls waiting for a yes or no in a chat. A call waits there u
 | `GET /api/approval-rules` | `{"rules": [{"id", "agent", "tool", "exact", "in", "program", "path", "place", "saved_by", "added", "source", "text", "where"}]}`: every agent's approval rules, config ones (`source: "config"`) first. `text` says what the rule covers and `where` where it applies: everywhere (config), on this machine (`place: "local"`) or in one chat (`place: "chat:ACCOUNT:CONVERSATION"`). |
 | `DELETE /api/approval-rules/{agent}/{id}` | Removes a saved rule (`204`). Rules from the config are removed by editing it, so they answer `404`. |
 
+## Office
+
+Where each agent is on the dashboard's office floor, and one line about what it is doing. See [Office](../interfaces/office.md).
+
+| Request | |
+|---|---|
+| `GET /api/office` | `{"rooms": [{"id", "name", "about"}], "agents": [{"name", "room", "step", "task", "with"}]}`. `room` is a room's `id`. `step` says what the agent is doing in a few words ("Searching the web"); `task` is the chat's title when a model or the user gave it one; `with` names the other agent in a meeting. Agents come in name order. |
+| `GET /api/office/live` | The same as Server-Sent Events: an `office` event with the whole answer at once, then again whenever it changes. |
+
 ## Push
 
 Web Push to devices that turned notifications on from the dashboard. See [Dashboard](../interfaces/dashboard.md#notifications).

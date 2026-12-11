@@ -82,6 +82,7 @@ type Server struct {
 	hub       hub
 	endpoints map[string]http.Handler // channel account -> its webhook handler
 	rt        realtimeState           // Live mode's transcript lines and running calls (realtime.go)
+	office    office                  // who is where on the dashboard's office floor (office.go)
 }
 
 // Mount serves a channel adapter that receives over HTTP at
@@ -124,6 +125,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		ErrorLog:    slog.NewLogLogger(s.Log.Handler(), slog.LevelWarn),
 	}
 	go s.prune(ctx)
+	s.startOffice(ctx)
 	go s.watchApprovals(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
