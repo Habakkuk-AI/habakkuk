@@ -43,29 +43,26 @@ func (r *rig) deliveries() []sent {
 	return slices.Clone(r.sent)
 }
 
-// controlSchema is this package's control.db steps after the jobs table,
-// with no-ops standing in for other packages' steps.
+// controlSchema is the jobs table's and this package's control.db steps up
+// to a version, with no-ops standing in for other packages' steps.
 func controlSchema(upTo int) []store.Migration {
-	out := slices.Clone(jobs.Migrations)
-	mine := map[int]store.Migration{}
-	for _, m := range Migrations {
-		mine[m.Version] = m
-	}
-	for v := 2; v <= upTo; v++ {
-		m, ok := mine[v]
-		if !ok {
-			m = store.Migration{Version: v, SQL: "SELECT 1"}
+	var out []store.Migration
+	for _, m := range slices.Concat(jobs.Migrations, Migrations) {
+		if m.Version <= upTo {
+			out = append(out, m)
 		}
-		out = append(out, m)
 	}
-	return out
+	return store.FillGaps(out)
 }
+
+// everyStep, as controlSchema's upTo, takes every step.
+const everyStep = 1 << 20
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), controlSchema(Migrations[len(Migrations)-1].Version))
+	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), controlSchema(everyStep))
 	if err != nil {
 		t.Fatal(err)
 	}

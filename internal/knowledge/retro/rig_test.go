@@ -81,7 +81,7 @@ func newRig(t *testing.T) *rig {
 	ctx := context.Background()
 	rg := &rig{home: t.TempDir(), model: &fakeModel{}, now: time.Now()}
 	rg.from, rg.to = rg.now.Add(-7*24*time.Hour), rg.now.Add(time.Hour)
-	migs := slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations)
+	migs := store.FillGaps(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations))
 	slices.SortStableFunc(migs, func(a, b store.Migration) int { return a.Version - b.Version })
 	var err error
 	if rg.control, err = store.Open(ctx, filepath.Join(rg.home, "control.db"), migs); err != nil {

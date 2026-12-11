@@ -34,7 +34,7 @@ The design reuses these parts and adds as little beside them as it can.
 | PR | What it changes | How goals relate |
 |---|---|---|
 | #29 roadmap for teams | Docs only | Goals would get a row in the roadmap once this design is agreed. |
-| #30 stop all | A `holds` table in `control.db` (migration 8); held agents get no schedule slots and no cards | Check-ins are schedule slots, so a hold stops them with no extra code. Goals take the next free migration number after #30. Goals don't depend on #30 to work. |
+| #30 stop all | A `holds` table in `control.db` (migration 9, after goals took 8); held agents get no schedule slots and no cards | Check-ins are schedule slots, so a hold stops them with no extra code. Goals don't depend on #30 to work. |
 | #31 memory per person | A `people.Person` for each turn, with key `owner` for the owner | A goal records who it reports to as a person key. Until #31 lands, that is always `owner`. |
 | #32 conversation cases | Saved turns replayed as tests | The chat path that turns "get to 20K by March" into a goal gets cases. See [Tests](#tests). |
 | #33 egress limits | Outbound allowlist for commands | No overlap. A measure script runs under the agent's egress limits like any script. |

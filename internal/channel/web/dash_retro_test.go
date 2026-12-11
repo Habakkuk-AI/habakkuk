@@ -25,7 +25,7 @@ func TestDashRetros(t *testing.T) {
 	if code, _ := r.do(t, "GET", "/api/retros/habakkuk", token, "", ""); code != http.StatusNotImplemented {
 		t.Fatalf("no runner: %d", code)
 	}
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "control.db"), jobs.Migrations)
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

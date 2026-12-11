@@ -61,7 +61,7 @@ func newDashRigWith(t *testing.T, prepare func(g *channel.Gateway)) *dashRig {
 	r := newRigWith(t, token, prepare)
 	ctx := context.Background()
 	home := t.TempDir()
-	migs := slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations)
+	migs := store.FillGaps(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations))
 	slices.SortStableFunc(migs, func(a, b store.Migration) int { return a.Version - b.Version })
 	db, err := store.Open(ctx, filepath.Join(home, "control.db"), migs)
 	if err != nil {

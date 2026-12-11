@@ -193,6 +193,41 @@ func TestCloseKillsProcesses(t *testing.T) {
 	}
 }
 
+// hk stop kills one agent's processes, process groups and all, without an
+// exit notice, and leaves other agents' alone; the output stays readable.
+func TestStopAgentKillsOnlyThatAgentsProcesses(t *testing.T) {
+	testutil.UnixOnly(t, "starts an sh background child ($!) to check the tree is killed")
+	r, env, ps, notes := procSetup(t)
+	pidFile := filepath.Join(env.Workspace, "child.pid")
+	id := startBG(t, r, env, map[string]any{"command": "echo started; sleep 60 & echo $! > child.pid; wait", "notify": true})
+	child := readPid(t, pidFile)
+	other := &Env{Agent: "other", Session: "s2", Workspace: env.Workspace, Mode: ModeFull, Procs: ps}
+	otherID := startBG(t, r, other, map[string]any{"command": "sleep 60"})
+
+	if n := ps.StopAgent("habakkuk"); n != 1 {
+		t.Fatalf("stopped %d processes, want 1", n)
+	}
+	waitUntil(t, "child gone", func() bool { return !alive(child) })
+	if p, _ := ps.Get("other", otherID); p == nil || !p.Running() {
+		t.Fatal("another agent's process was stopped")
+	}
+	p, err := ps.Get("habakkuk", id)
+	if err != nil || p.Running() || !strings.Contains(p.Status(), "stopped by the owner") {
+		t.Fatalf("stopped process: %v, status %q", err, p.Status())
+	}
+	if res := run(t, r, env, "process_output", map[string]any{"id": id}); !strings.Contains(res.Text, "started") {
+		t.Fatalf("output after the stop: %q", res.Text)
+	}
+	select {
+	case n := <-notes:
+		t.Fatalf("a process the owner stopped notified: %+v", n)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if n := ps.StopAgent("*"); n != 1 {
+		t.Fatalf("stopping every agent stopped %d, want the other one", n)
+	}
+}
+
 func TestRunningCap(t *testing.T) {
 	r, env, ps, _ := procSetup(t)
 	ps.MaxRunning = 1

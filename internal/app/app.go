@@ -150,6 +150,7 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 		return nil, err
 	}
 	a.Queue = jobs.NewQueue(a.Control)
+	a.Queue.Policy = HoldPolicy()
 	a.Sessions = session.NewStore(a.Transcripts)
 
 	a.secrets = loadDotEnv(filepath.Join(home, ".env"))
@@ -338,6 +339,16 @@ func (a *App) openChannels(home string) {
 	red := logs.NewRedactor(io.Discard)
 	red.Add(a.SecretValues()...)
 	g.Redact = red.Redact
+	// /stop all and /resume: the owner's stop for the whole install
+	// (hold.go).
+	g.StopAll = func(ctx context.Context, by string) (int, int, error) {
+		rep, err := a.Stop(ctx, jobs.AllAgents, by)
+		return len(rep.Stopped), rep.Processes, err
+	}
+	g.ResumeAll = func(ctx context.Context) (int, error) {
+		lifted, err := a.Resume(ctx, "")
+		return len(lifted), err
+	}
 	// The two display settings (progress, approvals_detail) can be changed
 	// while serve runs: from a chat, the dashboard or by editing the file.
 	// Saving edits config.yaml in place; the gateway then uses the new

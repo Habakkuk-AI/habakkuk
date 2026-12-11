@@ -79,7 +79,7 @@ func newRigWith(t *testing.T, tok string, prepare func(g *channel.Gateway)) *rig
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), slices.Concat(jobs.Migrations, channel.Migrations))
+	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), store.FillGaps(slices.Concat(jobs.Migrations, channel.Migrations)))
 	if err != nil {
 		t.Fatal(err)
 	}

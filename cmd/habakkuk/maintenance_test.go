@@ -128,7 +128,7 @@ func TestBackupAndRestore(t *testing.T) {
 	write("agents/habakkuk/workspace/big.bin", "lots")
 	write("skills/deploy/SKILL.md", "ship")
 	write("habakkuk.log", "noise")
-	db, err := store.Open(ctx, filepath.Join(home, "control.db"), jobs.Migrations)
+	db, err := store.Open(ctx, filepath.Join(home, "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(dest, "agents/habakkuk/memory/boat.md")); string(data) != "Heron" {
 		t.Fatal("memory not restored")
 	}
-	rdb, err := store.Open(ctx, filepath.Join(dest, "control.db"), jobs.Migrations)
+	rdb, err := store.Open(ctx, filepath.Join(dest, "control.db"), store.FillGaps(jobs.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

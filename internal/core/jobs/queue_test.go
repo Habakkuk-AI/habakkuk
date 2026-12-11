@@ -14,7 +14,7 @@ import (
 
 func newQueue(t *testing.T) *Queue {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "control.db"), Migrations)
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "control.db"), store.FillGaps(Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}

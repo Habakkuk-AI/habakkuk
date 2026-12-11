@@ -97,7 +97,7 @@ func newTeamRig(t *testing.T, mode, report string) *teamRig {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	ms := slices.Concat(jobs.Migrations, Migrations, schedule.Migrations, board.Migrations)
+	ms := store.FillGaps(slices.Concat(jobs.Migrations, Migrations, schedule.Migrations, board.Migrations))
 	slices.SortStableFunc(ms, func(a, b store.Migration) int { return a.Version - b.Version })
 	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), ms)
 	if err != nil {

@@ -128,7 +128,12 @@ hk doctor [--fix]                   check config, credentials and storage, and w
                                     ends with its fix
                                     (--fix first applies the safe ones: config format, missing folders,
                                     file permissions, a stale service file)
-hk status                           version, serve uptime, channels, queue, recent errors, today's cost
+hk status                           version, serve uptime, channels, queue, recent errors, today's cost,
+                                    and a stop or spending pause that is on
+hk stop --all | -agent NAME         stop everything now: end running turns, sub-agent tasks, board
+                                    cards and scheduled runs, kill background processes, and hold
+                                    the queue and schedules until hk resume (works beside hk serve)
+hk resume [-agent NAME]             lift the stop; waiting work carries on
 hk computer view                    how to watch the agents' virtual desktops (computer backend xvfb)
 hk logs [-f] [-level warn] [-since 1h] [-grep X] [-n 100]
                                     print habakkuk.log readably (-f keeps following it)
@@ -171,6 +176,7 @@ Each command is explained in a guide. This table tells you which one:
 | `chat`, `tui`, `run` | [CLI and TUI](../interfaces/cli-and-tui.md) |
 | `talk` | [Voice](../tools/voice.md) |
 | `serve`, `setup service` | [Run it on a server](../deploy/server.md) |
+| `stop`, `resume` | [Stopping everything](../agents/sessions.md#stopping-everything), [Run it on a server](../deploy/server.md#stop-everything-at-once) |
 | `status`, `logs`, `doctor` | [Observability](../deploy/observability.md) |
 | `security` | [Security](../deploy/security.md) |
 | `approvals` | [Permissions and approvals](../agents/approvals.md#always-allow) |
@@ -205,6 +211,8 @@ You can send these in every chat channel, in the web chat and in `hk chat`. Send
 |---|---|
 | `/new` (`/reset`) | Start a fresh conversation |
 | `/stop` | Stop the turn in progress |
+| `/stop all` | Stop every agent and hold all work until `/resume`, like `hk stop --all` (owner only) |
+| `/resume` | Lift the stop; waiting messages and tasks carry on, like `hk resume` (owner only) |
 | `/status` | The agent, session and channel health |
 | `/compact` | Summarize the older part of the conversation now |
 | `/undo` | Put back the files the latest turn changed; repeat to go further back |

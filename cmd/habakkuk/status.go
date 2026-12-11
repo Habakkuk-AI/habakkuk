@@ -100,6 +100,14 @@ func statusCmd(ctx context.Context, home string, w io.Writer) error {
 		return err
 	}
 	defer closeApp()
+	if holds, err := a.Queue.Holds(ctx); err == nil {
+		for _, line := range holdLines(holds, now) {
+			fmt.Fprintf(w, "stopped:  %s\n", line)
+		}
+	}
+	for _, p := range spendingPauses(a.BudgetReport()) {
+		fmt.Fprintf(w, "spending: %s\n", p)
+	}
 
 	if a.Gateway != nil {
 		sts, err := a.Gateway.Store.Statuses(ctx)

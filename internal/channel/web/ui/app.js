@@ -304,6 +304,15 @@ pages.overview = view => {
             ". It keeps that in Memory and uses it from then on.")),
         h("p", { class: "muted small" }, "To talk from your phone, run ", h("code", {}, "hk setup channel"), " in a terminal: WhatsApp, Telegram, Slack and more.")));
     }
+    // The owner's stop (hk stop, /stop all): nothing runs until hk resume.
+    if (o.holds && o.holds.length) {
+      view.append(h("div", { class: "panel" }, h("h2", {}, "Stopped by the owner"),
+        h("ul", { class: "list" }, o.holds.map(x => h("li", {}, h("div", { class: "row" },
+          badge("stopped", "bad"), h("strong", {}, x.all ? "Every agent" : x.agent),
+          h("span", { class: "grow" }), h("span", { class: "muted small", title: when(x.since) }, "stopped " + ago(x.since)))))),
+        h("p", { class: "muted small" }, "Nothing new starts and no schedule runs. Messages wait. Run ", h("code", {}, "hk resume"),
+          " in a terminal or send /resume in a chat to carry on.")));
+    }
     view.append(h("div", { class: "grid" },
       stat(o.queue.pending, "jobs waiting"),
       stat(o.queue.running, "jobs running"),

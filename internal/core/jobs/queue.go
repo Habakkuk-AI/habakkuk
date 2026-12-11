@@ -39,6 +39,12 @@ CREATE TABLE jobs (
 );
 CREATE INDEX jobs_ready ON jobs (status, run_at);
 CREATE INDEX jobs_serial ON jobs (serial_key, status);
+`}, {Version: 9, SQL: `
+CREATE TABLE holds (
+	agent TEXT PRIMARY KEY,
+	since INTEGER NOT NULL,
+	by    TEXT NOT NULL DEFAULT ''
+);
 `}}
 
 type Status string
@@ -87,6 +93,10 @@ type NewJob struct {
 type Queue struct {
 	db  *sql.DB
 	now func() time.Time
+	// Policy says which kinds a hold lets through and which it hands back
+	// instead of canceling (hold.go). The zero policy holds and cancels
+	// every kind.
+	Policy HoldPolicy
 }
 
 func NewQueue(db *sql.DB) *Queue {
@@ -126,7 +136,8 @@ func (q *Queue) Enqueue(ctx context.Context, n NewJob) (string, error) {
 // Claim atomically takes the next runnable job of the given kinds: a pending
 // job whose time has come, or a running job whose lease expired (its worker
 // died). A job is skipped while another job with the same serial key holds a
-// live lease. Returns (nil, nil) when nothing is runnable.
+// live lease, and while a hold covers its agent (hold.go). Returns (nil, nil)
+// when nothing is runnable.
 func (q *Queue) Claim(ctx context.Context, owner string, lease time.Duration, kinds ...string) (*Job, error) {
 	if len(kinds) == 0 {
 		return nil, errors.New("claim: no kinds")
@@ -145,6 +156,8 @@ func (q *Queue) Claim(ctx context.Context, owner string, lease time.Duration, ki
 		args = append(args, k)
 	}
 	args = append(args, now, now, now)
+	held, heldArgs := q.holdClause()
+	args = append(args, heldArgs...)
 	row := q.db.QueryRowContext(ctx, `
 		UPDATE jobs SET status = 'running', lease_owner = ?, lease_until = ?,
 			attempts = attempts + 1, updated_at = ?
@@ -155,7 +168,7 @@ func (q *Queue) Claim(ctx context.Context, owner string, lease time.Duration, ki
 			  AND j.attempts < j.max_attempts
 			  AND (j.serial_key = '' OR NOT EXISTS (
 				SELECT 1 FROM jobs o WHERE o.serial_key = j.serial_key AND o.id != j.id
-				  AND o.status = 'running' AND o.lease_until >= ?))
+				  AND o.status = 'running' AND o.lease_until >= ?))`+held+`
 			ORDER BY j.priority DESC, j.run_at, j.created_at
 			LIMIT 1)
 		RETURNING `+jobColumns, args...)

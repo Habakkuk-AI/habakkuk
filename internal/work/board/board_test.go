@@ -39,9 +39,9 @@ type rig struct {
 func newRig(t *testing.T, dir string, model agent.Sender) *rig {
 	t.Helper()
 	ctx := context.Background()
-	// Channel and schedule migrations (2, 3, 5, 6) are not needed; fill the slots.
+	// Channel, schedule and goals migrations (2, 3, 5, 6, 8) are not needed; fill the slots.
 	migs := slices.Concat(jobs.Migrations, []store.Migration{{Version: 2, SQL: "SELECT 1"}, {Version: 3, SQL: "SELECT 1"},
-		{Version: 5, SQL: "SELECT 1"}, {Version: 6, SQL: "SELECT 1"}}, Migrations)
+		{Version: 5, SQL: "SELECT 1"}, {Version: 6, SQL: "SELECT 1"}, {Version: 8, SQL: "SELECT 1"}}, Migrations)
 	slices.SortFunc(migs, func(a, b store.Migration) int { return a.Version - b.Version })
 	control, err := store.Open(ctx, filepath.Join(dir, "control.db"), migs)
 	if err != nil {

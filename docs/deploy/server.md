@@ -95,3 +95,17 @@ hk logs -f            # follow the log
 ```
 
 For health checks and metrics, see [Observability](observability.md). To keep it safe, see [Backups and updates](backups-and-updates.md).
+
+## Stop everything at once
+
+If an agent is doing something it shouldn't, stop all of them from any terminal on the machine, even while `hk serve` runs as a service:
+
+```bash
+hk stop --all           # or: hk stop -agent NAME
+hk status               # shows "stopped:" while the stop is on
+hk resume               # or: hk resume -agent NAME
+```
+
+`hk stop` writes the stop to `control.db` and prints the jobs it ended. Within a second or two `hk serve` ends the turns, sub-agent tasks, board cards and scheduled runs that were running and kills the agents' background processes. Until `hk resume`, nothing new starts and no schedule fires, while chats still take messages and tell the sender, once, that the agent is stopped. The stop survives a restart of `hk serve`. The owner can do the same from a chat with `/stop all` and `/resume`. See [Stopping everything](../agents/sessions.md#stopping-everything) for what happens to each kind of work.
+
+Stopping the service itself also stops everything, but it hands running work back to resume on the next start, and the next start carries on with it. Use `hk stop` when you want that work ended and held.
