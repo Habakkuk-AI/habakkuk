@@ -517,3 +517,51 @@ func TestCardRunTaintedWhileRunning(t *testing.T) {
 		t.Fatal("the next attempt's prompt is clean")
 	}
 }
+
+// A card's turn and any other turn in the card's session (a background
+// process the card started, reporting that it ended) must not run at the
+// same time: both append to one transcript.
+func TestCardJobHoldsItsSession(t *testing.T) {
+	r := newRig(t, t.TempDir(), nil)
+	ctx := context.Background()
+	c, _ := r.st.Create(ctx, Card{Title: "build", Assignee: "worker"})
+	if _, err := r.d.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.st.Get(ctx, c.ID)
+	if got.Session == "" {
+		t.Fatal("the attempt was queued without a session")
+	}
+	j, err := r.q.Get(ctx, got.Job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.SerialKey != got.Session {
+		t.Fatalf("card job serial key %q, want the card's session %q", j.SerialKey, got.Session)
+	}
+
+	// The card runs; a process it started ends and asks for a turn in the
+	// same session. That turn waits until the card's turn is over.
+	claimed, err := r.q.Claim(ctx, "w1", time.Minute, KindCard)
+	if err != nil || claimed == nil || claimed.ID != got.Job {
+		t.Fatalf("claim card: %v %v", claimed, err)
+	}
+	if _, err := r.runner.SubmitTurn(ctx, agent.Turn{ID: "turn_p_1", Session: got.Session, Text: "process ended", Background: true}); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := r.q.Claim(ctx, "w2", time.Minute, agent.KindTurn); err != nil || next != nil {
+		t.Fatalf("a turn in the card's session ran beside the card: %v %v", next, err)
+	}
+	if err := r.q.Complete(ctx, claimed.ID, "w1", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := r.q.Claim(ctx, "w2", time.Minute, agent.KindTurn); err != nil || next == nil || next.ID != "turn_p_1" {
+		t.Fatalf("after the card: %v %v", next, err)
+	}
+
+	// The handler keeps the session it was given, no second one.
+	again, _ := r.st.Get(ctx, c.ID)
+	if again.Session != got.Session {
+		t.Fatalf("session changed from %s to %s", got.Session, again.Session)
+	}
+}
