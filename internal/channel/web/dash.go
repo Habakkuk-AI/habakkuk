@@ -108,6 +108,8 @@ func (s *Server) dashRoutes(mux *http.ServeMux) {
 	api("GET /api/usage", s.usageReport)
 	api("GET /api/budget", s.budgetReport)
 	api("GET /api/approvals", s.approvals)
+	api("GET /api/office", s.officeSnapshot)
+	api("GET /api/office/live", s.officeLive)
 	api("POST /api/approvals/{id}", s.approve)
 	api("GET /api/approval-rules", s.approvalRules)
 	api("DELETE /api/approval-rules/{agent}/{id}", s.approvalRuleDelete)

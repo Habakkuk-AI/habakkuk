@@ -12,6 +12,7 @@ Chat apps are one way to reach your agents. Habakkuk also has interfaces of its 
 | `hk run` | One turn from a script or cron job | [CLI and TUI](cli-and-tui.md#one-shot-runs) |
 | `hk -r NAME ...` | Any command on your laptop, run against the Habakkuk on your server | [Remote CLI](remote-cli.md) |
 | The dashboard at `/app/` | Chat, sessions, board, schedules, memory, usage and approvals in a browser | [Dashboard](dashboard.md) |
+| The Office page in the dashboard | Watching your agents work, as people moving between rooms | [Office](office.md) |
 | Habakkuk Desktop | A native window with a tray icon, notifications and a quick-ask hotkey | [Desktop app](desktop-app.md) |
 | The chat page at `/` | A light chat on a phone or laptop | [Web chat](../channels/web-chat.md) |
 | Live mode and `hk talk` | Talking out loud | [Voice](../tools/voice.md) |
@@ -25,3 +26,4 @@ Chat apps are one way to reach your agents. Habakkuk also has interfaces of its 
 - [Dashboard](dashboard.md): add the `http` section to get the control dashboard and the other endpoints it serves.
 - [Desktop app](desktop-app.md): get Habakkuk Desktop for macOS, Windows and Linux.
 - [Remote CLI](remote-cli.md): use `hk -r NAME` to run commands on the Habakkuk on your server.
+- [Office](office.md): watch your agents work as people on an office floor.

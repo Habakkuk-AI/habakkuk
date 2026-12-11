@@ -1841,6 +1841,7 @@ function showExtensions() {
 // Menu icons: simple strokes, drawn here so the page needs nothing else.
 const NAV_ICONS = {
   home: ["M3 11l9-8 9 8", "M5 10v10h14V10", "M10 20v-6h4v6"],
+  office: ["M3 4h18v16H3z", "M3 12h7", "M14 12h7", "M12 4v5", "M12 15v5"],
   overview: ["M3 12h4l3-8 4 16 3-8h4"],
   chat: ["M4 5h16v11H9l-5 4z"],
   team: ["M9 3.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7z", "M2.5 20a6.5 6.5 0 0 1 13 0", "M16 4a3.5 3.5 0 0 1 0 6.5", "M21.5 20a6.5 6.5 0 0 0-4-6"],
