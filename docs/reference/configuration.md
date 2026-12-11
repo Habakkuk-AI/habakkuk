@@ -42,6 +42,7 @@ The config file is `$HABAKKUK_HOME/config.yaml`. It's strict YAML, so an unknown
 | `budget` | Spending caps for the whole install: `daily`, `monthly`, `per_turn`, `unknown_price` | [Usage and limits](../models/usage-and-limits.md#spending-limits) |
 | `judge` | A decision model for routing, routine approvals and memory reviews: `model`, `key_env`, `timeout_ms`, `routing`, `approvals`, `memory`, `approve_above`, `skip_memory_below` | [Decision model](../models/decision-model.md) |
 | `language` | The default language of Habakkuk's own text | [Agents](../agents/agents.md#languages) |
+| `dashes` | `keep` (default) or `replace`: take em dashes, en dashes, spaced double hyphens and middle dots out of every chat message the agents send | [Channel settings](../channels/settings.md#no-dashes-in-chat-messages) |
 | `workers` | `concurrency` and job `lease` | |
 | `retention` | `days`: transcripts and finished jobs older than this are pruned; `0` disables | [Deployment](../deploy/backups-and-updates.md#retention) |
 | `metrics` | `public`: serve `/metrics` without the API token | [Deployment](../deploy/observability.md#metrics-and-traces) |

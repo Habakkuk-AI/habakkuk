@@ -333,6 +333,7 @@ func (a *App) openChannels(home string) {
 	g := &channel.Gateway{
 		Channels: a.Cfg.Channels, Adapters: map[string]channel.Adapter{}, Runner: a.Runner,
 		Queue: a.Queue, Store: channel.NewStore(a.Control), Log: a.Log, Blobs: a.Blobs, Language: a.Cfg.Language,
+		NoDashes: a.Cfg.Dashes == "replace",
 	}
 	// What a chat is shown word for word (the exact call of an approval)
 	// goes through the same redaction as the log.
