@@ -89,6 +89,9 @@ type Gateway struct {
 	// Language is the language of Habakkuk's own chat text (config
 	// language:); a channel's language overrides it. Empty is English.
 	Language string
+	// NoDashes rewrites dashes out of everything sent to a chat (the
+	// config's dashes: replace; style.go).
+	NoDashes bool
 	// Redact removes secrets from text a chat is shown word for word (the
 	// exact call of an approval); nil removes well-known token formats.
 	Redact func(string) string
@@ -668,7 +671,7 @@ func (g *Gateway) send(ctx context.Context, to Address, markdown string) error {
 		if i == 0 {
 			replyTo = to.ReplyTo
 		}
-		if err := a.Send(ctx, to, render(a, chunk), replyTo); err != nil {
+		if err := a.Send(ctx, to, g.render(a, chunk), replyTo); err != nil {
 			return err
 		}
 	}
@@ -678,7 +681,10 @@ func (g *Gateway) send(ctx context.Context, to Address, markdown string) error {
 // chunkLimit leaves room for markup the formatter adds.
 func chunkLimit(a Adapter) int { return a.MaxLen() * 85 / 100 }
 
-func render(a Adapter, chunk string) string {
+func (g *Gateway) render(a Adapter, chunk string) string {
+	if g != nil && g.NoDashes {
+		chunk = ReplaceDashes(chunk)
+	}
 	if out := a.Format(chunk); utf8.RuneCountInString(out) <= a.MaxLen() {
 		return out
 	}
@@ -840,7 +846,7 @@ func (g *Gateway) HandleDeliver(ctx context.Context, j *jobs.Job, owner string) 
 		if i == 0 {
 			replyTo = p.To.ReplyTo
 		}
-		if err := a.Send(WithSendKey(ctx, fmt.Sprintf("%s.%d", j.ID, i)), p.To, render(a, chunks[i]), replyTo); err != nil {
+		if err := a.Send(WithSendKey(ctx, fmt.Sprintf("%s.%d", j.ID, i)), p.To, g.render(a, chunks[i]), replyTo); err != nil {
 			if errors.As(err, new(Undeliverable)) {
 				return "", jobs.Permanent{Err: err}
 			}

@@ -312,7 +312,7 @@ func platformCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 // flush posts the progress draft, or edits it when its text changed. A
 // failed post or edit is logged and tried again on the next tick.
 func (p *progress) flush(ctx context.Context, markdown string) {
-	text := render(p.a, markdown)
+	text := p.g.render(p.a, markdown)
 	if text == p.shown {
 		return
 	}
@@ -345,7 +345,7 @@ func (p *progress) flush(ctx context.Context, markdown string) {
 // notifies where posts notify. Where progress drafts are silent, the reply
 // is posted with PostLoud so it notifies there too.
 func (p *progress) flushAnswer(ctx context.Context, answer string) {
-	text := render(p.a, streamPreview(answer, chunkLimit(p.a)))
+	text := p.g.render(p.a, streamPreview(answer, chunkLimit(p.a)))
 	if text == p.shown {
 		return
 	}
@@ -460,7 +460,7 @@ func (g *Gateway) adoptDraft(ctx context.Context, jobID, turnID string, a Adapte
 		if json.Unmarshal([]byte(d.Address), &where) != nil {
 			where = to
 		}
-		if err := ed.Edit(ctx, where, d.MessageID, render(a, first)); err != nil {
+		if err := ed.Edit(ctx, where, d.MessageID, g.render(a, first)); err != nil {
 			g.Log.Warn("finish streamed reply failed; sending it anew", "channel", to.Account, "err", err)
 			return false
 		}

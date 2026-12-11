@@ -207,7 +207,7 @@ func (g *Gateway) deliverFile(ctx context.Context, j *jobs.Job, owner string, a 
 	}
 	caption := ""
 	if p.Text != "" {
-		caption = render(a, p.Text)
+		caption = g.render(a, p.Text)
 	}
 	if err := sendQueuedFile(WithSendKey(ctx, j.ID+".file"), a, fs, p, data, caption); err != nil {
 		if errors.As(err, new(Undeliverable)) {
