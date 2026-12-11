@@ -387,6 +387,81 @@ func (s *Server) extFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// extData serves a file from a plugin's data folder,
+// $HABAKKUK_HOME/plugin-data/<plugin>/, to its dashboard page. Unlike the
+// page itself (/app/ext/), this is behind the dashboard token, so a plugin
+// can show private data it keeps there: its own tools write the files, the
+// page reads them with the token. Only plugins with a dashboard page have
+// one; links that lead out of the folder are refused.
+func (s *Server) extData(w http.ResponseWriter, r *http.Request) {
+	if s.Dash == nil || s.Dash.Config == nil || s.Dash.Home == "" {
+		http.NotFound(w, r)
+		return
+	}
+	name := r.PathValue("plugin")
+	ok := false
+	for _, p := range s.Dash.Config.Plugins {
+		if p.Name == name && p.DashboardDir() != "" {
+			ok = true
+		}
+	}
+	file := r.PathValue("file")
+	clean := path.Clean("/" + file)
+	if !ok || file == "" || clean == "/" || strings.Contains(file, "\\") || strings.ContainsAny(name, "/\\.") {
+		http.NotFound(w, r)
+		return
+	}
+	dir := filepath.Join(s.Dash.Home, "plugin-data", name)
+	full := filepath.Join(dir, filepath.FromSlash(clean))
+	realDir, err1 := filepath.EvalSymlinks(dir)
+	realFull, err2 := filepath.EvalSymlinks(full)
+	if err1 != nil || err2 != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if rel, err := filepath.Rel(realDir, realFull); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(realFull)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	// Never as a page or script: data is shown by the plugin's page, not run.
+	if t, ok := dataTypes[strings.ToLower(path.Ext(clean))]; ok {
+		h.Set("Content-Type", t)
+	} else {
+		h.Set("Content-Type", "application/octet-stream")
+	}
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", fi.ModTime(), f)
+}
+
+// dataTypes are the kinds of file a plugin's data folder serves with their
+// own type; anything else (HTML, SVG, scripts) goes out as plain bytes.
+var dataTypes = map[string]string{
+	".json": "application/json",
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".md":   "text/markdown; charset=utf-8",
+	".txt":  "text/plain; charset=utf-8",
+	".csv":  "text/csv; charset=utf-8",
+	".pdf":  "application/pdf",
+	".mp4":  "video/mp4",
+	".mp3":  "audio/mpeg",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
 func mapsKeys[V any](m map[string]V) func(func(string) bool) {
 	return func(yield func(string) bool) {
 		for k := range m {

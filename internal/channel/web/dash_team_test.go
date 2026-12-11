@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -200,6 +201,63 @@ func TestControlPluginPages(t *testing.T) {
 		}
 		if want == http.StatusOK && !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
 			t.Errorf("GET %s has no content security policy", path)
+		}
+	}
+}
+
+// A plugin page reads its private data (plugin-data/<plugin>/) through the
+// API, behind the dashboard token, and never as a page or script.
+func TestPluginPageDataNeedsTheToken(t *testing.T) {
+	r := newDashRig(t)
+	r.s.Dash.Home = r.home
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "dashboard"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(r.home, "plugin-data", "tracker")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"apps.json": `{"n":1}`, "page.html": "<script>1</script>"} {
+		if err := os.WriteFile(filepath.Join(data, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(r.home, "plugin-data", "outside.txt"), []byte("nope"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(r.home, "plugin-data", "outside.txt"), filepath.Join(data, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	r.s.Dash.Config.Plugins = []*config.Plugin{
+		{Name: "tracker", Dir: dir, Manifest: &config.PluginManifest{Name: "tracker", Dashboard: &config.PluginDashboard{}}},
+		{Name: "nopage", Dir: dir, Manifest: &config.PluginManifest{Name: "nopage"}},
+	}
+	get := func(path, tok string) (int, string, string) {
+		req, _ := http.NewRequest("GET", r.ts.URL+path, nil)
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header.Get("Content-Type"), string(b)
+	}
+	if code, ct, body := get("/api/ext/tracker/apps.json", token); code != http.StatusOK || ct != "application/json" || body != `{"n":1}` {
+		t.Fatalf("with token: %d %s %q", code, ct, body)
+	}
+	if code, _, _ := get("/api/ext/tracker/apps.json", ""); code != http.StatusUnauthorized {
+		t.Fatalf("without token: %d", code)
+	}
+	if code, ct, _ := get("/api/ext/tracker/page.html", token); code != http.StatusOK || ct != "application/octet-stream" {
+		t.Fatalf("html served as %d %s", code, ct)
+	}
+	for _, p := range []string{"/api/ext/tracker/..%2Foutside.txt", "/api/ext/tracker/link.txt", "/api/ext/nopage/apps.json", "/api/ext/tracker/missing.json"} {
+		if code, _, _ := get(p, token); code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, code)
 		}
 	}
 }

@@ -79,6 +79,7 @@ func (s *Server) dashRoutes(mux *http.ServeMux) {
 
 	api := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.auth(dashGuard(h))) }
 	api("GET /api/app", s.appInfo)
+	api("GET /api/ext/{plugin}/{file...}", s.extData)
 	api("GET /api/overview", s.overview)
 	api("GET /api/chat/conversations", s.conversations)
 	api("GET /api/chat/{conversation}/live", s.live)

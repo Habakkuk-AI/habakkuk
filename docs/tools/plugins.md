@@ -268,6 +268,8 @@ dashboard:
 
 The folder is served at `/app/ext/<plugin>/`, and the page is listed at the end of the dashboard's menu. Files are served as they are, with the dashboard's content policy: scripts and styles must be files in the folder (no inline scripts), and the page may call only this server. Read data with the dashboard's own API under `/api/`: the token is in the browser's `localStorage` under `habakkuk.token` (a JSON string), sent as `Authorization: Bearer <token>`. Link back with `/app/`.
 
+**Private data.** The page's own folder is served to anyone who has the address, so don't put private data there. Keep it in `$HABAKKUK_HOME/plugin-data/<plugin>/` instead, where the plugin's own tools write it, and read it from the page with `GET /api/ext/<plugin>/<file>` and the token. That route needs the token, serves only files inside that folder (links that lead out are refused) and never serves them as a page or script: JSON, text, Markdown, CSV, PDF, images, audio and video keep their type, anything else comes as plain bytes.
+
 The page has the dashboard's full access, like the rest of a plugin, so install plugins you trust. It appears once the plugin is enabled and `hk serve` restarts.
 
 ## Skills from outside
