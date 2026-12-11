@@ -39,7 +39,7 @@ CREATE TABLE jobs (
 );
 CREATE INDEX jobs_ready ON jobs (status, run_at);
 CREATE INDEX jobs_serial ON jobs (serial_key, status);
-`}, {Version: 8, SQL: `
+`}, {Version: 9, SQL: `
 CREATE TABLE holds (
 	agent TEXT PRIMARY KEY,
 	since INTEGER NOT NULL,

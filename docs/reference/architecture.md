@@ -103,7 +103,7 @@ The gateway still takes messages for a held agent: each is appended and its turn
 
 ## Storage
 
-- `control.db`: jobs, conversation bindings, channel health, allowlist, delivery progress, schedules, the board, the owner's holds (version 8). Small and hot.
+- `control.db`: jobs, conversation bindings, channel health, allowlist, delivery progress, schedules, the board, goals and their check-ins (version 8), the owner's holds (version 9). Small and hot.
 - `channels/whatsapp-<account>.db`: WhatsApp device credentials, written only in transactions; `backups/` keeps seven rotating copies.
 - `channels/matrix-<account>.json`: the Matrix sync position and the encrypted rooms already told that encryption is unsupported, written atomically.
 - `transcripts.db`: sessions and messages, plus a full-text index of their text (version 3) and session metadata: where the title came from, an archived flag and the session a fork was copied from (version 4). Large and cold. Retention prunes it.
