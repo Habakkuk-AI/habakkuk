@@ -53,6 +53,7 @@ import (
 	"github.com/habakkuk-ai/habakkuk/internal/tools/media"
 	"github.com/habakkuk-ai/habakkuk/internal/tools/meeting"
 	"github.com/habakkuk-ai/habakkuk/internal/work/board"
+	"github.com/habakkuk-ai/habakkuk/internal/work/goals"
 	"github.com/habakkuk-ai/habakkuk/internal/work/schedule"
 )
 
@@ -81,6 +82,7 @@ type App struct {
 	Scheduler      *schedule.Scheduler
 	Board          *board.Store
 	Dispatcher     *board.Dispatcher
+	Goals          *goals.Runner // agents' goals and their check-ins (goals.go)
 	Memory         *memory.Store
 	Skills         *skills.Library
 	Work           *Work           // background processes, sandboxes, checkpoints
@@ -184,6 +186,10 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 			Workspace: cfg.WorkspaceDir(name), Dir: cfg.AgentDir(name),
 		}
 		spec.CompactAt = max(ac.CompactAt, 0) // -1 (off) becomes 0
+		if (ac.Mission != "" || len(ac.Goals) > 0) && !slices.Contains(spec.Toolsets, goals.Toolset) {
+			// An agent given a mission or goals can keep and check them.
+			spec.Toolsets = append(slices.Clip(spec.Toolsets), goals.Toolset)
+		}
 		if *ac.Web {
 			webTools(cfg, ac, spec)
 		}
@@ -270,6 +276,7 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 	a.Runner.RegisterDelegate(a.Tools)
 	a.Runner.RegisterIdentityWithHistory(a.Tools, a.Memory.History())
 	a.openBoard()
+	a.openGoals()
 	a.openMCPHTTP()
 	a.openIntegrations()
 	if err := a.openWork(home); err != nil {
@@ -308,7 +315,7 @@ func (a *App) here(ctx context.Context, sessionID string) json.RawMessage {
 // controlMigrations is the single ordered schema for control.db. Packages
 // own their steps; sorting lets a package add a later step without caring
 // where it sits in this list.
-var controlMigrations = sortedMigrations(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations))
+var controlMigrations = sortedMigrations(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations, goals.Migrations))
 
 // OpenControl opens home's control.db on its own (creating and migrating
 // it as needed), for commands that need its stores without the rest of the

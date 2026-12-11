@@ -39,7 +39,7 @@ type Extension struct {
 var BuiltinToolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board", "browser", "computer", "meeting", "homeassistant", "a2a"}
 
 // defaultToolsets is what an agent gets when its config lists none.
-var defaultToolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board"}
+var defaultToolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board", "goals"}
 
 type teamAgent struct {
 	Name        string   `json:"name"`

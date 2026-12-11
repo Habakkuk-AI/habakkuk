@@ -21,7 +21,7 @@ Configuration. Keys and tokens are kept in .env next to this file, never here.`
 
 // defaultToolsets are an agent's toolsets when config.yaml lists none; an
 // agent given MCP toolsets lists them explicitly with these.
-var defaultToolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board"}
+var defaultToolsets = []string{"core", "memory", "skills", "schedule", "delegate", "board", "goals"}
 
 func newConfigDoc() *yaml.Node {
 	root := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}

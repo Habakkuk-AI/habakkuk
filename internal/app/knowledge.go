@@ -309,5 +309,6 @@ func (a *App) snapshot(ctx context.Context, spec *agent.Spec) agent.Snapshot {
 			snap.SkillSet = append(snap.SkillSet, agent.SkillRef{Name: s.Name, Description: s.Description, Bundled: s.Bundled})
 		}
 	}
+	a.goalSnapshot(ctx, spec, &snap)
 	return snap
 }

@@ -25,7 +25,14 @@ const (
 	SourceSchedule = "schedule"
 	SourceBoard    = "board"
 	SourceA2A      = "a2a"
+	// SourceGoal is a goal's check-in. It is never reported home on its
+	// own: Habakkuk sends the goal's report instead.
+	SourceGoal = "goal"
 )
+
+// GoalsToolset is the toolset with goal_checkin, which every goal
+// check-in is offered.
+const GoalsToolset = "goals"
 
 // MessageHomeName is the tool that posts to the agent's home chat. It is
 // offered only to agents with a home.
@@ -68,7 +75,7 @@ type HomeReporter interface {
 // task an agent delegated to itself: its parent turn is the one to report,
 // so a chain of sub-turns posts once.
 func (r *Runner) homeNews(ctx context.Context, j *jobs.Job, p TurnPayload, spec *Spec) (HomeNews, bool) {
-	if r.Home == nil || spec.Home == "" || spec.ReportHome == ReportOff || p.Compact {
+	if r.Home == nil || spec.Home == "" || spec.ReportHome == ReportOff || p.Compact || p.Source == SourceGoal {
 		return HomeNews{}, false
 	}
 	n := HomeNews{Job: j.ID, Agent: spec.Name, Session: p.Session, Home: spec.Home, Kind: j.Kind,

@@ -22,6 +22,10 @@ type Snapshot struct {
 	Onboarding bool
 	// Project is the workspace's instruction files (projectfiles.go).
 	Project ProjectFiles
+	// Mission is what the agent is for, in a paragraph (config mission).
+	Mission string
+	// Goals are the agent's open goals, one line each ("gol_x: title").
+	Goals []string
 }
 
 type MemoryRef struct {

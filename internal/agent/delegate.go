@@ -47,6 +47,24 @@ func (r *Runner) RegisterDelegate(reg *tools.Registry) {
 type delegateTool struct{ r *Runner }
 
 func (delegateTool) Risk() tools.Risk { return tools.RiskNetwork }
+
+// Capability makes a hand-off to another agent tools.CapDelegate, so a
+// guest cannot reach an agent with more toolsets, another workspace or
+// other memory than the one the owner opened to them. A copy of the same
+// agent gets nothing it does not already have. Input that does not decode
+// counts as a hand-off.
+func (delegateTool) Capability(_ context.Context, env *tools.Env, input json.RawMessage) tools.Capability {
+	var in struct {
+		Agent string `json:"agent"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return tools.CapDelegate
+	}
+	if in.Agent == "" || in.Agent == env.Agent {
+		return ""
+	}
+	return tools.CapDelegate
+}
 func (t delegateTool) Spec() llm.ToolSpec {
 	return llm.ToolSpec{
 		Name: delegateName,
@@ -287,10 +305,14 @@ func (t *turn) useSub(sub *SubturnSpec) {
 }
 
 // toolsets are the toolsets the turn offers: the sub-turn's subset, or the
-// agent's own.
+// agent's own. A goal's check-in always gets the goals tools, so it can
+// record its result even when the agent's list leaves them out.
 func (t *turn) toolsets() []string {
 	if t.sub != nil && len(t.sub.Toolsets) > 0 {
 		return t.sub.Toolsets
+	}
+	if t.info.Source == SourceGoal && !slices.Contains(t.spec.Toolsets, GoalsToolset) {
+		return append(slices.Clip(t.spec.Toolsets), GoalsToolset)
 	}
 	return t.spec.Toolsets
 }

@@ -43,6 +43,7 @@ func BuildSystemPrompt(agentName, agentDir, workspace string, snap Snapshot) str
 	}
 	b.WriteString(baseInstructions)
 	writeIdentity(&b, agentDir)
+	writeMission(&b, snap)
 	if snap.Language != "" {
 		fmt.Fprintf(&b, " The owner set %s as Habakkuk's language: use it when you cannot tell which language the user writes in, and for messages nobody asked for (scheduled reports, notices).", snap.Language)
 	}
@@ -59,6 +60,28 @@ func BuildSystemPrompt(agentName, agentDir, workspace string, snap Snapshot) str
 		writeWelcome(&b, displayName(agentName, agentDir), snap.Memory)
 	}
 	return b.String()
+}
+
+// writeMission adds what the agent is for and the goals it holds. Goals
+// change rarely; a session sees them as they were when it started, and
+// goal_list shows them now.
+func writeMission(b *strings.Builder, snap Snapshot) {
+	if snap.Mission == "" && len(snap.Goals) == 0 {
+		return
+	}
+	b.WriteString("\n\n# Your mission\n\n")
+	if m := strings.TrimSpace(snap.Mission); m != "" {
+		b.WriteString(m)
+	} else {
+		b.WriteString("The owner gave you goals to work on.")
+	}
+	if len(snap.Goals) > 0 {
+		b.WriteString("\n\nYour goals (Habakkuk runs a check-in on each on its cadence; goal_list and goal_show have the details):")
+		for _, g := range snap.Goals {
+			b.WriteString("\n- " + g)
+		}
+	}
+	b.WriteString("\n\nWhen the owner gives you a new objective that lasts weeks and has a date, save it with goal_create; one-off tasks are not goals.")
 }
 
 // writeIdentity adds the name, emoji and personality the user chose.

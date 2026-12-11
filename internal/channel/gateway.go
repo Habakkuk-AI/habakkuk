@@ -1096,9 +1096,10 @@ func (c *chatApprover) where(ctx context.Context, req tools.ApprovalRequest) (to
 		home.ReplyTo = ""
 		return home, req.Agent, true, nil
 	}
-	if info.Source != agent.SourceSchedule {
+	if info.Source != agent.SourceSchedule && info.Source != agent.SourceGoal {
 		return Address{}, "", false, nil
 	}
+	// A scheduled run or a goal's check-in asks in the chat it reports to.
 	origin := agent.OriginFrom(ctx)
 	if len(origin) == 0 || json.Unmarshal(origin, &to) != nil || to.Account == "" || c.g.Adapters[to.Account] == nil {
 		return Address{}, "", false, nil

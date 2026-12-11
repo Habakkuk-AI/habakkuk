@@ -17,7 +17,7 @@ agents:
     permission: workspace           # read-only | ask | workspace (default) | full
     approvals: human                # human (default) | reviewer | reviewer_then_human
     workspace: ~/habakkuk-workspace
-    toolsets: [core, memory, skills, schedule, delegate, board]   # the default when not set
+    toolsets: [core, memory, skills, schedule, delegate, board, goals]   # the default when not set
 ```
 
 | Setting | Meaning |

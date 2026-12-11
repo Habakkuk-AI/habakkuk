@@ -181,7 +181,7 @@ Saved rules live in `approvals.json` in the agent's folder and apply across rest
 
 Rules sit next to the permission mode. They answer only for calls that would otherwise ask you. In `read-only` mode nothing runs, rule or not.
 
-On an account that's open to everyone, a guest's turn is refused every risky capability, unless the channel has `guest_approvals: home`, which asks you in the agent's home chat instead. Calls that use none, such as a network tool in `ask` mode, still ask in the chat, and only you can answer. **Always allow** isn't offered for a guest's turn.
+On an account that's open to everyone, a guest's turn is refused every risky capability, and handing work to another agent, unless the channel has `guest_approvals: home`, which asks you in the agent's home chat instead. Calls that use none, such as a network tool in `ask` mode, still ask in the chat, and only you can answer. **Always allow** isn't offered for a guest's turn.
 
 The known limits are listed under [Security](../deploy/security.md#saved-approval-rules).
 
