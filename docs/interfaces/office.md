@@ -1,10 +1,10 @@
 ---
 title: Office
-description: "Watch your agents work as people on an office floor: each one walks to the room that fits what it is doing, and one line says what it is on."
+description: "Watch your agents work as small 3D people in an office: each one walks to the room that fits what it is doing, and one line says what it is on."
 order: 5
 ---
 
-The dashboard's **Office** page shows your team as people on an office floor. Each agent is a small person with its name and a colour of its own. When an agent works, it walks to the room that fits what it's doing, sits down and works there, then moves on. When it has nothing to do, it rests in the lounge.
+The dashboard's **Office** page shows your team as small 3D people in an office. Each agent has its name and a colour of its own. When an agent works, it walks to the room that fits what it's doing, sits down and works there, then moves on. When it has nothing to do, it rests in the lounge.
 
 Open it at `http://127.0.0.1:8484/app/#/office`, or pick **Office** in the dashboard's menu. It needs nothing extra: any `hk serve` with an `http` section has it. See [Dashboard](dashboard.md).
 
@@ -29,6 +29,12 @@ A few things make it read like an office rather than a log:
 - **Quick calls still show.** A tool call keeps its room for a few seconds, so an agent that adds a board card in a split second still visibly stops by the planning room.
 - **Nobody sprints.** Someone who just sat down stays a couple of seconds before the next move.
 
+## Looking around
+
+Drag to turn the office, and scroll or pinch to zoom in. **Reset view** puts the camera back. On a phone the office starts turned so its long side runs down the screen, and one finger turns it while two fingers zoom.
+
+The page draws the office with WebGL, which every current browser has. A browser without it still gets **Who is where** in words.
+
 ## What you can see
 
 Hover over a person, or tap them on a phone, for one line: the chat's title when it has one, and what the agent is doing, such as `Weekly report: Searching the web`. **Who is where** under the floor says the same for everyone, in words.
@@ -37,7 +43,7 @@ That line is the limit. The page never shows message text, what a tool read or w
 
 ## Light on your computer
 
-The page is meant to stay open all day. It holds one event stream, draws only while someone is walking, and steps its small animations a few times a second. In a background tab nothing is drawn, and when you come back everyone is already where they were going.
+The page is meant to stay open all day. It holds one event stream. It draws only while someone walks or you move the camera, and a couple of times a second while people sit and work. In a background tab nothing is drawn, and when you come back everyone is already where they were going. It uses no 3D library: the whole page is one small file in the binary, and all its shapes are simple boxes, cylinders and spheres drawn for Habakkuk.
 
 ## For developers
 

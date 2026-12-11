@@ -26,4 +26,4 @@ Chat apps are one way to reach your agents. Habakkuk also has interfaces of its 
 - [Dashboard](dashboard.md): add the `http` section to get the control dashboard and the other endpoints it serves.
 - [Desktop app](desktop-app.md): get Habakkuk Desktop for macOS, Windows and Linux.
 - [Remote CLI](remote-cli.md): use `hk -r NAME` to run commands on the Habakkuk on your server.
-- [Office](office.md): watch your agents work as people on an office floor.
+- [Office](office.md): watch your agents work as small 3D people in an office.

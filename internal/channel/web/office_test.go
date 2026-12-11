@@ -261,6 +261,28 @@ func TestOfficeIgnoresSessionsItCannotPlace(t *testing.T) {
 	}
 }
 
+// The page draws the office itself: no library, nothing fetched from
+// elsewhere, and small enough to stay light.
+func TestOfficePageIsSelfContained(t *testing.T) {
+	data, err := ui.ReadFile("ui/office.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.ReplaceAll(string(data), `"http://www.w3.org/2000/svg"`, "") // the SVG namespace, not a fetch
+	for _, bad := range []string{"http://", "https://", "//cdn", "import(", "fetch(", "XMLHttpRequest", "eval(", "new Function"} {
+		if strings.Contains(src, bad) {
+			t.Errorf("office.js contains %q", bad)
+		}
+	}
+	if len(data) > 64<<10 {
+		t.Errorf("office.js is %d bytes; keep it under 64 KiB", len(data))
+	}
+	index, _ := ui.ReadFile("ui/index.html")
+	if !strings.Contains(string(index), `<script src="office.js" defer></script>`) {
+		t.Error("index.html does not load office.js")
+	}
+}
+
 func TestOfficeEndpoint(t *testing.T) {
 	r := newDashRig(t)
 	if code, _ := r.do(t, "GET", "/api/office", "", "", ""); code != http.StatusUnauthorized {
