@@ -1,10 +1,12 @@
 ---
 title: Office
-description: "Watch your agents work as small 3D people in an office: each one walks to the room that fits what it is doing, and one line says what it is on."
+description: "Watch your agents work as people in a 3D office building: each one walks to the room that fits what it is doing, and one line says what it is on."
 order: 5
 ---
 
-The dashboard's **Office** page shows your team as small 3D people in an office. Each agent has its name and a colour of its own. When an agent works, it walks to the room that fits what it's doing, sits down and works there, then moves on. When it has nothing to do, it rests in the lounge.
+The dashboard's **Office** page shows your team as people in a small office building, drawn the way an architect presents a floor plan in 3D. When an agent works, it walks to the room that fits what it's doing, sits down and works there, then moves on. When it has nothing to do, it rests in the lounge.
+
+The building is a 20 by 12 metre floor with eight rooms either side of a corridor. Walls are cut at 1.2 metres so you look into the rooms from above, with windows along the outside walls and glass fronts on the meeting room and the manager's office. Floors are wood, carpet in the lounge and meeting room, stone and concrete; furniture is at human scale, and soft sun and sky light cast shadows. Each agent is a person with a shirt colour of its own, and each room is tagged with its name and floor area.
 
 Open it at `http://127.0.0.1:8484/app/#/office`, or pick **Office** in the dashboard's menu. It needs nothing extra: any `hk serve` with an `http` section has it. See [Dashboard](dashboard.md).
 
@@ -31,7 +33,7 @@ A few things make it read like an office rather than a log:
 
 ## Looking around
 
-Drag to turn the office, and scroll or pinch to zoom in. **Reset view** puts the camera back. On a phone the office starts turned so its long side runs down the screen, and one finger turns it while two fingers zoom.
+Drag to turn the building, and scroll or pinch to zoom in. **Reset view** puts the camera back. On a phone the building starts turned so its long side runs down the screen and seen more from above, and one finger turns it while two fingers zoom.
 
 The page draws the office with WebGL, which every current browser has. A browser without it still gets **Who is where** in words.
 
@@ -43,7 +45,7 @@ That line is the limit. The page never shows message text, what a tool read or w
 
 ## Light on your computer
 
-The page is meant to stay open all day. It holds one event stream. It draws only while someone walks or you move the camera, and a couple of times a second while people sit and work. In a background tab nothing is drawn, and when you come back everyone is already where they were going. It uses no 3D library: the whole page is one small file in the binary, and all its shapes are simple boxes, cylinders and spheres drawn for Habakkuk.
+The page is meant to stay open all day. It holds one event stream. It draws only while someone walks or you move the camera, and a couple of times a second while people sit and work; the shadows are worked out again only when someone has moved. In a background tab nothing is drawn, and when you come back everyone is already where they were going. It uses no 3D library: the whole page is one small file in the binary, and all its shapes are simple boxes, cylinders and spheres drawn for Habakkuk.
 
 ## For developers
 
