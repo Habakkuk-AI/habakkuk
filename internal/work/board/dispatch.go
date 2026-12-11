@@ -130,9 +130,35 @@ func (d *Dispatcher) Tick(ctx context.Context) (int, error) {
 	return started, nil
 }
 
+// enqueue queues the claimed attempt. The attempt's session is made here,
+// before the job exists, so the job can carry it as its serial key: any
+// other turn in that session (a background process the card started
+// reporting that it ended) then waits for the card's turn instead of
+// writing to the transcript at the same time. An attempt queued without a
+// session (an unknown assignee) gets one in Handle, as before.
 func (d *Dispatcher) enqueue(ctx context.Context, c *Card) error {
+	if c.Session == "" {
+		if _, ok := d.Runner.Agents[c.Assignee]; ok {
+			sess, err := d.Runner.NewSession(ctx, c.Assignee)
+			if err != nil {
+				return err
+			}
+			next, err := d.Store.mutate(ctx, c.ID, func(cur *Card, ch *change) error {
+				if cur.Status != Doing || cur.Job != c.Job || cur.Session != "" {
+					return errNoChange
+				}
+				cur.Session = sess.ID
+				ch.event(cur.Assignee, "started", "session "+sess.ID)
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			*c = *next
+		}
+	}
 	_, err := d.Queue.Enqueue(ctx, jobs.NewJob{
-		ID: c.Job, Kind: KindCard, Agent: c.Assignee, Priority: 5,
+		ID: c.Job, Kind: KindCard, Agent: c.Assignee, Priority: 5, SerialKey: c.Session,
 		Payload: payload{Card: c.ID, Attempt: c.Attempt},
 	})
 	return err
