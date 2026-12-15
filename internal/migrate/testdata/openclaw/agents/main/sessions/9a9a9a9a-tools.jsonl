@@ -1,1 +1,0 @@
-{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"c9","name":"exec","arguments":{"command":"ls"}}]}}
