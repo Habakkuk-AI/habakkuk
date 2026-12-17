@@ -225,7 +225,7 @@ $("scrim").addEventListener("click", () => navOpen(false));
 $("nav").addEventListener("click", e => { if (e.target.closest("a")) navOpen(false); });
 
 const pages = {};
-const PAGE_TITLES = { routing: "Who answers where", config: "Settings", overview: "Status" };
+const PAGE_TITLES = { routing: "Who answers where", config: "Settings", models: "Settings › Models", overview: "Status" };
 function onLeave(fn) { cleanups.push(fn); }
 function every(ms, fn) {
   fn();
@@ -237,7 +237,7 @@ function route() {
   closeModal();
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   const name = pages[parts[0]] ? parts[0] : "home";
-  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.page === name);
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.page === name || (name === "models" && a.dataset.page === "config"));
   const view = $("view");
   view.className = "";
   view.textContent = "";
@@ -337,7 +337,8 @@ pages.overview = view => {
       o.errors.length ? h("ul", { class: "list" }, o.errors.map(j => h("li", j.session ? { class: "click", onclick: () => go("#/sessions/" + j.session) } : {},
         h("div", { class: "row" }, badge(j.status, stateKind(j.status)), h("strong", {}, j.kind), h("span", { class: "muted" }, nm(j.agent)),
           h("span", { class: "grow" }), h("span", { class: "muted small", title: when(j.updated_at) }, ago(j.updated_at))),
-        h("div", { class: "small err" }, j.error))))
+        h("div", { class: "small err" }, j.error),
+        isNoModel(j.error) ? h("button", { type: "button", class: "primary small", onclick: e => { e.stopPropagation(); go("#/models"); } }, "Connect a model") : null)))
         : h("div", { class: "empty" }, "No errors in the last week.")));
   });
 };
@@ -660,7 +661,7 @@ pages.chat = (view, [want]) => {
         typing.textContent = "Retrying: " + (v.text || "");
         break;
       case "turn_error":
-        a.group.append(h("div", { class: "small err" }, "Error: " + (v.text || "the turn failed")));
+        a.group.append(connectHint(v.text) || h("div", { class: "small err" }, "Error: " + (v.text || "the turn failed")));
         break;
     }
   }
@@ -1388,8 +1389,9 @@ function setApprovalCount(n) {
 pages.config = async view => {
   loading(view);
   let j;
-  try { j = await api("config"); } catch (err) { view.textContent = ""; view.append(h("div", { class: "empty err" }, err.message)); return; }
+  try { j = await api("config"); } catch (err) { view.textContent = ""; view.append(settingsTabs("config"), h("div", { class: "empty err" }, err.message)); return; }
   view.textContent = "";
+  view.append(settingsTabs("config"));
   if (j.doctor) {
     view.append(h("div", { class: "panel" }, h("h2", {}, "Doctor"),
       h("ul", { class: "list" }, j.doctor.map(c => h("li", { class: "row" }, badge(c.ok ? "ok" : "problem", c.ok ? "ok" : "bad"),
@@ -1774,6 +1776,292 @@ function agentCard(a, j) {
   return f;
 }
 
+// Settings → Models: connect model providers, and choose the models each
+// agent uses. A key pasted here is tested with the provider, kept
+// encrypted on the server and never shown again (only its last four
+// characters). Keys saved here come first; the environment's
+// (ANTHROPIC_API_KEY and the like) stay as the fallback.
+
+function settingsTabs(on) {
+  return h("div", { class: "tabs", role: "tablist" },
+    [["config", "General"], ["models", "Models"]].map(([p, label]) =>
+      h("a", { href: "#/" + p, class: "tab" + (p === on ? " on" : ""), role: "tab", "aria-selected": p === on ? "true" : "false" }, label)));
+}
+
+const VIA_LABELS = { saved: "Connected", env: "Connected", login: "Signed in", keyless: "Ready" };
+
+pages.models = async view => {
+  loading(view);
+  let j;
+  try { j = await api("model-settings"); } catch (err) { view.textContent = ""; view.append(settingsTabs("models"), h("div", { class: "empty err" }, err.message)); return; }
+  modelOptions();
+  view.textContent = "";
+  view.append(settingsTabs("models"));
+  const byName = Object.fromEntries(j.providers.map(p => [p.name, p]));
+  const usedBy = {};
+  for (const a of j.agents) {
+    const add = (ref, role) => { const p = String(ref || "").split("/")[0]; if (p) (usedBy[p] ||= []).push({ agent: a.name, role }); };
+    add(a.model, "main");
+    a.fallbacks.forEach(f => add(f, "backup"));
+    if (a.fast_model) add(a.fast_model, "fast");
+  }
+  const reload = () => pages.models(view);
+
+  const connected = j.providers.filter(p => p.connected).length;
+  view.append(h("p", { class: "muted" },
+    connected ? "Your agents think with these models. Connect another provider any time; keys are tested, then kept encrypted on this server and never shown again."
+      : "Connect a model to get your agents thinking. Paste an API key or sign in; Habakkuk tests it, then keeps it encrypted on this server and never shows it again."));
+
+  const grid = h("div", { class: "provgrid" });
+  for (const p of j.providers) {
+    if (!p.known && !p.configured) continue;
+    grid.append(providerCard(p, usedBy[p.name] || [], j, reload));
+  }
+  view.append(h("div", { class: "panel" }, h("h2", {}, "Providers"), grid,
+    h("p", { class: "muted small" }, "Order of use: a key saved here first, then the environment variable shown on each card. Other providers (Groq, DeepSeek, Gemini, local models and more) appear here once they are in config.yaml; run hk models for the full list.")));
+
+  view.append(agentModelsPanel(j, byName, reload));
+};
+
+function providerCard(p, uses, j, reload) {
+  const state = p.problem ? ["Needs attention", "bad"] : p.connected ? [VIA_LABELS[p.via] || "Connected", "ok"] : ["Not connected", ""];
+  const card = h("div", { class: "provcard" + (p.connected ? " on" : "") });
+  const body = h("div", { class: "provbody" });
+  const detail = [];
+  if (p.connected) {
+    detail.push(h("div", {}, p.via === "env" ? [p.detail, h("span", { class: "muted" }, " (environment)")] : p.detail));
+    if (p.via === "saved" && p.saved_at) detail.push(h("div", { class: "muted small" }, (p.source === "signed in" ? "Signed in " : "Saved and tested ") + ago(p.saved_at)));
+    if (p.via === "saved" && p.env_set) detail.push(h("div", { class: "muted small" }, `${p.env.join(", ")} stays as the fallback.`));
+  } else if (!p.problem) {
+    detail.push(h("div", { class: "muted" }, p.configured ? "Not connected yet." : "Not set up yet. Connecting it adds it to config.yaml."));
+  }
+  if (p.problem) detail.push(h("div", { class: "err small" }, p.problem));
+
+  const actions = h("div", { class: "row provactions" });
+  const form = h("form", { class: "keyform", hidden: true });
+  if (p.can_paste) {
+    const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", class: "mono grow",
+      placeholder: p.key_hint ? `${p.key_hint}…` : "API key", "aria-label": `${p.title} API key` });
+    const save = h("button", { type: "submit", class: "primary" }, "Test and save");
+    const msg = h("div", { class: "small", "aria-live": "polite" });
+    form.append(h("div", { class: "row" }, input, save),
+      p.key_url ? h("div", { class: "small muted" }, "No key yet? ", h("a", { href: p.key_url, target: "_blank", rel: "noopener noreferrer" }, `Make one at ${new URL(p.key_url).host}`), ".") : null,
+      msg);
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!input.value.trim()) { input.focus(); return; }
+      save.disabled = input.disabled = true;
+      msg.className = "small muted";
+      msg.textContent = `Testing the key with ${p.title}…`;
+      try {
+        const r = await api(`model-providers/${encodeURIComponent(p.name)}/key`, { method: "PUT", body: { key: input.value } });
+        input.value = "";
+        toast(`${p.title} connected`);
+        showRestart(r.restart);
+        reload();
+      } catch (err) {
+        msg.className = "small err";
+        msg.textContent = err.message;
+        save.disabled = input.disabled = false;
+        input.select();
+      }
+    });
+    actions.append(h("button", { type: "button", class: p.connected ? "btn small" : "primary small", disabled: !j.writable && !p.configured,
+      onclick: () => { form.hidden = !form.hidden; if (!form.hidden) form.querySelector("input").focus(); } },
+      p.via === "saved" ? "Replace key" : "Paste a key"));
+  }
+  if (p.sign_in === "oauth") {
+    actions.append(h("button", { type: "button", class: "btn small", onclick: e => startOAuth(p, e.target) }, p.sign_in_label || "Sign in"));
+  } else if (p.sign_in) {
+    actions.append(h("button", { type: "button", class: "btn small", onclick: e => startLogin(p.sign_in, p.title, e.target, reload) }, p.sign_in_label || "Sign in"));
+  }
+  if (p.via === "saved" || (p.problem && p.last4)) {
+    actions.append(h("button", { type: "button", class: "danger small", onclick: async e => {
+      const fallback = p.env_set ? ` Habakkuk will go back to ${p.env.join(", ")}.` : " Agents that use it will stop answering until it's connected again.";
+      if (!confirm(`Remove the saved ${p.title} key ending ${p.last4}?${fallback}`)) return;
+      e.target.disabled = true;
+      try {
+        const r = await api(`model-providers/${encodeURIComponent(p.name)}/key`, { method: "DELETE" });
+        toast("Key removed");
+        showRestart(r.restart);
+        reload();
+      } catch (err) { e.target.disabled = false; fail(err); }
+    } }, "Remove"));
+  }
+
+  body.append(...detail,
+    uses.length ? h("div", { class: "chips provuses" }, uses.map(u => h("span", { class: "chip" },
+      h("span", {}, `${nm(u.agent)} · ${u.role === "main" ? "main" : u.role === "fast" ? "quick tasks" : "backup"}`)))) : null,
+    actions, form,
+    p.note ? h("div", { class: "muted small" }, p.note) : null);
+  card.append(h("div", { class: "row provhead" }, h("strong", { class: "grow" }, p.title), badge(state[0], state[1])),
+    p.title !== p.name ? h("div", { class: "muted small mono" }, p.name) : null, body);
+  return card;
+}
+
+// OpenRouter's sign-in comes back to this page with a code, which the
+// server trades for a key. Where OpenRouter cannot send the browser back
+// (plain http on a LAN address), it shows the code to paste instead.
+async function startOAuth(p, btn) {
+  const loopback = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith(".localhost");
+  const callback = location.protocol === "https:" || loopback ? location.origin + location.pathname : "";
+  btn.disabled = true;
+  let r;
+  try {
+    r = await api(`model-providers/${encodeURIComponent(p.name)}/oauth`, { method: "POST", body: { callback } });
+  } catch (err) { btn.disabled = false; fail(err); return; }
+  if (callback) { location.href = r.url; return; }
+  btn.disabled = false;
+  window.open(r.url, "_blank", "noopener");
+  const code = h("input", { type: "text", class: "mono", autocomplete: "off", placeholder: "Code from OpenRouter", "aria-label": "Code from OpenRouter" });
+  const ok = h("button", { type: "submit", class: "primary" }, "Connect");
+  const f = h("form", {}, h("h2", {}, `Sign in with ${p.title}`),
+    h("p", { class: "muted" }, "Finish signing in on the tab that just opened. OpenRouter then shows a code: paste it here."),
+    h("p", { class: "small" }, h("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Open the sign-in page again")),
+    field("Code", code), h("div", { class: "row end" }, h("button", { type: "button", class: "btn", onclick: closeModal }, "Cancel"), ok));
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    ok.disabled = true;
+    try {
+      const res = await api("model-oauth/finish", { method: "POST", body: { state: r.state, code: code.value.trim() } });
+      closeModal();
+      toast(`${res.provider.title} connected`);
+      showRestart(res.restart);
+      route();
+    } catch (err) { ok.disabled = false; fail(err); }
+  });
+  modal(f);
+  code.focus();
+}
+
+async function finishOAuthReturn() {
+  const q = new URLSearchParams(location.search);
+  const state = q.get("hk_oauth");
+  if (!state) return;
+  history.replaceState(null, "", location.pathname + "#/models");
+  if (!q.get("code")) { toast("The sign-in was cancelled.", true); return; }
+  try {
+    const r = await api("model-oauth/finish", { method: "POST", body: { state, code: q.get("code") } });
+    toast(`${r.provider.title} connected`);
+    showRestart(r.restart);
+  } catch (err) { fail(err); }
+}
+
+// A subscription sign-in (ChatGPT, Copilot) is a device code: open the
+// page, enter the code, and this waits until the provider says yes.
+async function startLogin(kind, title, btn, reload) {
+  btn.disabled = true;
+  let st;
+  try { st = await api("model-logins/" + encodeURIComponent(kind), { method: "POST" }); }
+  catch (err) { btn.disabled = false; fail(err); return; }
+  btn.disabled = false;
+  const status = h("p", { class: "muted small", "aria-live": "polite" }, "Waiting for you to finish signing in…");
+  const d = modal(h("h2", {}, `Sign in: ${title}`),
+    h("p", {}, "Open the page below and enter this code:"),
+    h("div", { class: "devcode mono" }, st.code),
+    h("div", { class: "row" },
+      h("a", { class: "btn", href: st.url, target: "_blank", rel: "noopener noreferrer" }, "Open the sign-in page"),
+      h("button", { type: "button", class: "btn", onclick: () => navigator.clipboard?.writeText(st.code).then(() => toast("Code copied")) }, "Copy code")),
+    status,
+    h("div", { class: "row end" }, h("button", { type: "button", class: "btn", onclick: closeModal }, "Close")));
+  for (let i = 0; i < 400 && d.open; i++) {
+    await sleep(3000);
+    let r;
+    try { r = await api("model-logins/" + encodeURIComponent(st.id)); } catch { continue; }
+    if (r.login.state === "done") {
+      closeModal();
+      toast(`Signed in to ${title}`);
+      showRestart(r.restart);
+      reload();
+      return;
+    }
+    if (r.login.state === "failed") { status.className = "err small"; status.textContent = r.login.error; return; }
+  }
+}
+
+function modelRef(ref, byName) {
+  const prov = String(ref || "").split("/")[0];
+  const p = byName[prov];
+  const ok = p && p.connected;
+  return h("span", { class: "modelref mono", title: ok ? `${p.title}: ${p.detail}` : `${prov} isn't connected` },
+    h("span", { class: "dot" + (ok ? " on" : " off") }), ref);
+}
+
+function agentModelsPanel(j, byName, reload) {
+  const panel = h("div", { class: "panel" }, h("h2", {}, "Models your agents use"),
+    h("p", { class: "muted small" }, "Each agent tries its main model first, then its backups in order when a provider is down, out of credit or turns its key down. Changes apply after the restart the bar at the top offers."));
+
+  // One default for everyone.
+  const first = j.agents[0] || { model: "", fallbacks: [] };
+  const model = h("input", { type: "text", list: "modelChoices", class: "mono", value: first.model, placeholder: "provider/model", "aria-label": "Default main model", disabled: !j.writable });
+  const backups = chipList(first.fallbacks, "Add a backup model", "modelChoices");
+  const apply = h("button", { type: "submit", class: "primary", disabled: !j.writable }, "Use for every agent");
+  const f = h("form", { class: "defaults" },
+    h("div", { class: "twocol" }, field("Default main model", model), h("label", { class: "field" }, "Default backup models, tried in order", backups.el)),
+    h("div", { class: "row end" }, apply));
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const m = model.value.trim();
+    if (!m) { model.focus(); return; }
+    if (j.agents.length > 1 && !confirm(`Give all ${j.agents.length} agents ${m} as their main model, with these backups?`)) return;
+    apply.disabled = true;
+    try {
+      const r = await api("model-settings/defaults", { method: "PUT", body: { model: m, fallbacks: backups.get() } });
+      toast("Saved for every agent");
+      showRestart(r);
+      reload();
+    } catch (err) { fail(err); } finally { apply.disabled = !j.writable; }
+  });
+  panel.append(f);
+
+  if (!j.agents.length) { panel.append(emptyState("No agents yet.")); return panel; }
+  const rows = j.agents.map(a => {
+    const tr = h("tr", {},
+      h("td", {}, h("strong", {}, nm(a.name))),
+      h("td", {}, a.model ? modelRef(a.model, byName) : h("span", { class: "muted" }, "none")),
+      h("td", { class: "hide-sm" }, a.fallbacks.length ? h("div", { class: "refs" }, a.fallbacks.map(f => modelRef(f, byName))) : h("span", { class: "muted small" }, "no backups")),
+      h("td", { class: "num" }, j.writable ? h("button", { type: "button", class: "btn small", onclick: () => editAgentModels(a, j, reload) }, "Change") : null));
+    return tr;
+  });
+  panel.append(table(["Agent", "Main model", h("th", { class: "hide-sm" }, "Backups"), ""], rows));
+  const missing = [...new Set(j.agents.flatMap(a => [a.model, ...a.fallbacks]).map(r => String(r).split("/")[0]))].filter(p => p && !byName[p]?.connected);
+  if (missing.length) panel.append(h("p", { class: "small err" }, `Not connected yet: ${missing.join(", ")}. Agents skip those models until you connect them above.`));
+  return panel;
+}
+
+function editAgentModels(a, j, reload) {
+  const model = h("input", { type: "text", list: "modelChoices", class: "mono", value: a.model, "aria-label": "Main model" });
+  const backups = chipList(a.fallbacks, "Add a backup model", "modelChoices");
+  const save = h("button", { type: "submit", class: "primary" }, "Save");
+  const f = h("form", {}, h("h2", {}, `Models for ${nm(a.name)}`),
+    field("Main model", model), h("label", { class: "field" }, "Backup models, tried in order", backups.el),
+    h("div", { class: "row end" }, h("button", { type: "button", class: "btn", onclick: closeModal }, "Cancel"), save));
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      const r = await api("agents/" + encodeURIComponent(a.name), { method: "PUT", body: { model: model.value.trim(), fallbacks: backups.get() } });
+      closeModal();
+      toast(`Saved ${nm(a.name)}`);
+      showRestart(r);
+      reload();
+    } catch (err) { save.disabled = false; fail(err); }
+  });
+  modal(f);
+  model.focus();
+}
+
+// connectHint turns a "No model could answer" error into a friendly note
+// with a button to the Models page; other text gets null.
+function isNoModel(text) { return /no model could answer/i.test(String(text || "")); }
+function connectHint(text) {
+  if (!isNoModel(text)) return null;
+  const why = String(text).replace(/^.*?no model could answer:\s*/i, "").split(". ")[0];
+  return h("div", { class: "connecthint" },
+    h("div", { class: "grow" }, h("strong", {}, "No model is available right now."), " ", h("span", { class: "muted" }, why ? cap(why) + "." : "")),
+    h("button", { type: "button", class: "primary small", onclick: () => go("#/models") }, "Connect a model"));
+}
+
 // Who answers where: each channel's default agent, and the chats sent to
 // someone else. Labels are names for people; they are kept in config.yaml
 // next to each chat.
@@ -2014,6 +2302,7 @@ async function boot() {
   };
   tick();
   poll = setInterval(tick, 10000);
+  await finishOAuthReturn(); // back from signing in to a provider
   route();
 }
 applyTheme();

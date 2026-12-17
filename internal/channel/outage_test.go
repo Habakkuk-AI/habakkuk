@@ -27,7 +27,7 @@ func (b *broke) Send(context.Context, []llm.Target, llm.Request, func(llm.Event)
 	defer b.mu.Unlock()
 	b.calls++
 	return nil, &llm.UnavailableError{
-		Message: "no model could answer: deepseek is out of credit. Top up or fix the key for one of them, or add a model you can use to this agent's fallbacks in config.yaml.",
+		Message: "No model could answer: deepseek is out of credit. Connect a model or top up in the dashboard under Settings → Models, or give this agent a backup model you can use.",
 		Key:     "unavailable:deepseek=billing",
 	}
 }
@@ -81,7 +81,7 @@ func TestOutageToldOncePerScheduleChat(t *testing.T) {
 	run("morning check", true)
 	waitFor(t, "the outage notice", func() bool { n, _ := failures(); return n == 1 })
 	_, got := failures()
-	if !strings.Contains(got, "no model could answer: deepseek is out of credit") {
+	if !strings.Contains(got, "No model could answer: deepseek is out of credit") {
 		t.Fatalf("chat got %q", got)
 	}
 	b.mu.Lock()

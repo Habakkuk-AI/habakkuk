@@ -33,7 +33,8 @@ func (a *App) openDash() {
 	}
 	d.Home = a.Cfg.Home
 	d.Pending = a.PendingRestart
-	d.Models = a.cachedModels()
+	d.Models, d.ResetModels = a.cachedModels()
+	d.Keys = a.newModelAdmin()
 	d.Restart = func() error {
 		if a.RequestRestart == nil {
 			return errNoRestart
@@ -73,10 +74,13 @@ func (a *App) DoctorChecks(ctx context.Context) []web.Check {
 			}
 		}
 		switch {
+		case a.Keys.Get(name) != "":
+			m, _ := a.Keys.Meta(name)
+			add("provider "+name, true, "saved key ending %s, then %d/%d keys from the environment", m.Last4, have, len(p.KeysEnv))
 		case have == 0 && p.KeyOptional():
 			add("provider "+name, true, "no key needed")
 		case have == 0:
-			add("provider "+name, false, "no keys set (%s)", strings.Join(p.KeysEnv, ", "))
+			add("provider "+name, false, "not connected: connect it in Settings → Models, or set %s", strings.Join(p.KeysEnv, ", "))
 		default:
 			add("provider "+name, true, "%d/%d keys present", have, len(p.KeysEnv))
 		}
@@ -162,12 +166,17 @@ func (a *App) PendingRestart() []string {
 
 // cachedModels lists providers' models for the dashboard's model picker,
 // asking the providers at most once every ten minutes.
-func (a *App) cachedModels() func(ctx context.Context) []web.ModelList {
+func (a *App) cachedModels() (func(ctx context.Context) []web.ModelList, func()) {
 	var (
 		mu   sync.Mutex
 		at   time.Time
 		last []web.ModelList
 	)
+	reset := func() {
+		mu.Lock()
+		last = nil
+		mu.Unlock()
+	}
 	return func(ctx context.Context) []web.ModelList {
 		mu.Lock()
 		defer mu.Unlock()
@@ -190,5 +199,5 @@ func (a *App) cachedModels() func(ctx context.Context) []web.ModelList {
 		}
 		last, at = out, time.Now()
 		return out
-	}
+	}, reset
 }

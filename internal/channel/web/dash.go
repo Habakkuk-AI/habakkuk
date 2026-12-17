@@ -58,8 +58,12 @@ type Dash struct {
 	// Restart restarts the serving process, so saved changes apply; nil
 	// when this process cannot.
 	Restart func() error
-	// Models lists what each provider offers, for the model picker.
-	Models func(ctx context.Context) []ModelList
+	// Models lists what each provider offers, for the model picker, and
+	// ResetModels makes the next call ask the providers again.
+	Models      func(ctx context.Context) []ModelList
+	ResetModels func()
+	// Keys connects model providers (Settings → Models, dash_models.go).
+	Keys ModelAdmin
 }
 
 // Check is one line of the doctor's report.
@@ -124,6 +128,7 @@ func (s *Server) dashRoutes(mux *http.ServeMux) {
 	api("POST /api/realtime/end", s.realtimeEnd)
 	s.pushRoutes(api)
 	s.controlRoutes(api)
+	s.modelRoutes(api)
 }
 
 // dashGuard refuses requests a browser marks as coming from another site,

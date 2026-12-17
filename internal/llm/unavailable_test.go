@@ -28,7 +28,7 @@ func TestEveryModelOutOfCreditSaysSoPlainly(t *testing.T) {
 	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v, want an UnavailableError", err)
 	}
-	want := "no model could answer: deepseek is out of credit and anthropic is out of credit."
+	want := "No model could answer: deepseek is out of credit and anthropic is out of credit."
 	if !strings.HasPrefix(ue.Message, want) {
 		t.Errorf("message = %q, want it to start %q", ue.Message, want)
 	}
@@ -91,8 +91,10 @@ func TestRejectedKeyIsNamed(t *testing.T) {
 func TestNoKeySetIsNamed(t *testing.T) {
 	r := newRouter(&Endpoint{Name: "groq", Provider: &scripted{}, Credentials: []Credential{{Name: "GROQ_API_KEY"}}})
 	_, err := r.Send(context.Background(), []Target{{"groq", "m"}}, Request{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "turned down its key or login") {
-		t.Fatalf("err = %v", err)
+	ue := new(UnavailableError)
+	if !errors.As(err, &ue) || !strings.Contains(err.Error(), "groq isn't connected yet") ||
+		!strings.Contains(err.Error(), "Settings → Models") || ue.Key != "unavailable:groq=not_connected" {
+		t.Fatalf("err = %v (key %q)", err, ue.Key)
 	}
 	if !strings.Contains(errors.Unwrap(err).Error(), "groq has no key or login set") {
 		t.Errorf("underlying error = %v", errors.Unwrap(err))

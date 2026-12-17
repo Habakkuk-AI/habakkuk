@@ -24,6 +24,7 @@ import (
 // opens usage.db and hooks usage recording into the router.
 func (a *App) openModels(ctx context.Context, home string) error {
 	a.Auth = auth.NewStore(home)
+	a.openKeys(ctx, home)
 	a.Router = &llm.Router{Endpoints: map[string]*llm.Endpoint{}, Log: a.Log}
 	for name, p := range a.Cfg.Providers {
 		a.Router.Endpoints[name] = a.endpoint(name, p)
@@ -67,14 +68,8 @@ func (a *App) endpoint(name string, p *config.Provider) *llm.Endpoint {
 			login = list[kind]
 		}
 	} else {
-		for _, env := range p.KeysEnv {
-			ep.Credentials = append(ep.Credentials, llm.Credential{Name: env, Key: a.Secret(env)})
-		}
-		if p.KeyOptional() && !hasKey(ep.Credentials) {
-			// Local servers and the AWS credential chain need no key.
-			ep.Credentials = append(ep.Credentials, llm.Credential{Name: "none",
-				Token: func(context.Context) (string, error) { return "", nil }})
-		}
+		// A key saved from the dashboard first, then the environment's.
+		ep.Credentials = a.keyCredentials(name, p)
 	}
 	switch p.Type {
 	case config.TypeAnthropic:
@@ -184,7 +179,7 @@ func (a *App) ListModels(ctx context.Context) []ProviderModels {
 	for i, name := range names {
 		p, ep := a.Cfg.Providers[name], a.Router.Endpoints[name]
 		pm := ProviderModels{Name: name, Type: p.Type, BaseURL: p.BaseURL, Auth: p.Auth}
-		pm.Credentials = a.credentialStatus(p, ep)
+		pm.Credentials = a.credentialStatus(name, p)
 		lister, ok := ep.Provider.(llm.ModelLister)
 		if !ok {
 			pm.Unsupported = true
@@ -194,7 +189,7 @@ func (a *App) ListModels(ctx context.Context) []ProviderModels {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			key, err := firstKey(ctx, ep)
+			key, err := firstKey(ctx, a.Router.Credentials(name))
 			if err == nil {
 				pm.Models, err = lister.ListModels(ctx, key)
 			}
@@ -207,7 +202,7 @@ func (a *App) ListModels(ctx context.Context) []ProviderModels {
 	return out
 }
 
-func (a *App) credentialStatus(p *config.Provider, ep *llm.Endpoint) string {
+func (a *App) credentialStatus(name string, p *config.Provider) string {
 	if p.Auth != "" {
 		if list, err := a.Auth.List(); err == nil {
 			if _, ok := list[p.Auth]; ok {
@@ -217,19 +212,23 @@ func (a *App) credentialStatus(p *config.Provider, ep *llm.Endpoint) string {
 		return "not logged in: run hk auth login " + p.Auth
 	}
 	have := 0
-	for _, c := range ep.Credentials {
-		if c.Key != "" {
+	for _, env := range p.KeysEnv {
+		if a.Secret(env) != "" {
 			have++
 		}
 	}
-	if have == 0 && p.KeyOptional() {
+	saved := ""
+	if a.Keys.Get(name) != "" {
+		saved = "saved key, "
+	}
+	if have == 0 && saved == "" && p.KeyOptional() {
 		return "no key needed"
 	}
-	return fmt.Sprintf("%d/%d keys", have, len(p.KeysEnv))
+	return fmt.Sprintf("%s%d/%d keys", saved, have, len(p.KeysEnv))
 }
 
-func firstKey(ctx context.Context, ep *llm.Endpoint) (string, error) {
-	for _, c := range ep.Credentials {
+func firstKey(ctx context.Context, creds []llm.Credential) (string, error) {
+	for _, c := range creds {
 		if c.Key != "" {
 			return c.Key, nil
 		}

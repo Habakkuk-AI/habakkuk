@@ -47,6 +47,17 @@ func LoginGone(err error) bool {
 	return errors.As(err, &g) && g.LoginGone()
 }
 
+// ErrNotConnected is an endpoint with no key or login at all: nobody has
+// connected the provider yet.
+var ErrNotConnected = errors.New("not connected")
+
+// notConnected marks, in refusals, a provider that has no key or login.
+const notConnected ErrorKind = "not_connected"
+
+// UnavailablePrefix opens every UnavailableError's message. The dashboard
+// looks for it to offer a "Connect a model" button, so keep it as it is.
+const UnavailablePrefix = "No model could answer"
+
 // refusals collects, for one Send, the providers that refused the call for
 // credit or a rejected key, in chain order.
 type refusals struct {
@@ -55,8 +66,11 @@ type refusals struct {
 	other bool // some model failed for another reason
 }
 
-func (f *refusals) add(endpoint string, k ErrorKind) {
-	if k != ErrBilling && k != ErrAuth {
+func (f *refusals) add(endpoint string, k ErrorKind, err error) {
+	if k == ErrAuth && errors.Is(err, ErrNotConnected) {
+		k = notConnected
+	}
+	if k != ErrBilling && k != ErrAuth && k != notConnected {
 		f.other = true
 		return
 	}
@@ -69,7 +83,7 @@ func (f *refusals) add(endpoint string, k ErrorKind) {
 	}
 	// One provider can appear twice in a chain. Billing names it if
 	// either time said so, so the answer doesn't depend on chain order.
-	if prev != ErrBilling {
+	if prev != ErrBilling && (prev != ErrAuth || k == ErrBilling) {
 		f.kind[endpoint] = k
 	}
 }
@@ -86,6 +100,8 @@ func (f *refusals) err(errs []error) error {
 		switch f.kind[name] {
 		case ErrBilling:
 			parts = append(parts, name+" is out of credit")
+		case notConnected:
+			parts = append(parts, name+" isn't connected yet")
 		default:
 			parts = append(parts, name+" turned down its key or login")
 		}
@@ -93,8 +109,8 @@ func (f *refusals) err(errs []error) error {
 	}
 	slices.Sort(keys)
 	return &UnavailableError{
-		Message: "no model could answer: " + andList(parts) + ". Top up or fix the key for one of them, " +
-			"or add a model you can use to this agent's fallbacks in config.yaml.",
+		Message: UnavailablePrefix + ": " + andList(parts) + ". Connect a model or top up in the dashboard " +
+			"under Settings → Models, or give this agent a backup model you can use.",
 		Key: "unavailable:" + strings.Join(keys, ","),
 		Err: joined,
 	}
@@ -132,7 +148,7 @@ func (r *Router) noCredentials(ep *Endpoint) error {
 	}
 	switch {
 	case configured == 0:
-		return &APIError{Status: 401, Message: ep.Name + " has no key or login set"}
+		return &APIError{Status: 401, Message: ep.Name + " has no key or login set", Err: ErrNotConnected}
 	case billing+auth < configured:
 		return &APIError{Status: 429, Message: "all credentials cooling down for " + ep.Name}
 	case billing > 0:
