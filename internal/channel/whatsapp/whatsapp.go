@@ -43,6 +43,7 @@ type Adapter struct {
 	Account   string
 	Log       *slog.Logger
 
+	version   *clientVersion
 	mu        sync.Mutex
 	db        *sql.DB
 	container *sqlstore.Container
@@ -50,7 +51,7 @@ type Adapter struct {
 }
 
 func New(account, dbPath, backupDir string, log *slog.Logger) *Adapter {
-	return &Adapter{Account: account, DBPath: dbPath, BackupDir: backupDir, Log: log}
+	return &Adapter{Account: account, DBPath: dbPath, BackupDir: backupDir, Log: log, version: sharedVersion}
 }
 
 func (a *Adapter) MaxLen() int               { return 4000 }
@@ -114,7 +115,7 @@ func (a *Adapter) Run(ctx context.Context, in channel.Inbox) error {
 	if dev.ID == nil {
 		return channel.Fatal{Err: fmt.Errorf("whatsapp account %s is not linked: run `hk whatsapp link -account %s`", a.Account, a.Account)}
 	}
-	cli := whatsmeow.NewClient(dev, logger{a.Log.With("whatsapp", a.Account)})
+	cli, ver := a.newClient(dev)
 	failed := make(chan error, 1)
 	fail := func(err error) {
 		select {
@@ -136,6 +137,8 @@ func (a *Adapter) Run(ctx context.Context, in channel.Inbox) error {
 			fail(channel.Fatal{Err: errors.New("whatsapp session opened elsewhere with the same credentials")})
 		case *events.TemporaryBan:
 			fail(channel.Fatal{Err: fmt.Errorf("whatsapp temporary ban: %v", v)})
+		case *events.ClientOutdated:
+			fail(errOutdated)
 		case *events.ConnectFailure:
 			fail(fmt.Errorf("whatsapp connect failure: %v %s", v.Reason, v.Message))
 		}
@@ -159,7 +162,7 @@ func (a *Adapter) Run(ctx context.Context, in channel.Inbox) error {
 		case <-ctx.Done():
 			return nil
 		case err := <-failed:
-			return err
+			return ver.recover(ctx, err)
 		case <-beat.C:
 			// whatsmeow reconnects by itself; the supervisor steps in only
 			// if it stays disconnected past StaleAfter.
@@ -480,7 +483,21 @@ func (a *Adapter) Link(ctx context.Context, phone, qrPath string, out io.Writer)
 	if dev.ID != nil {
 		return fmt.Errorf("already linked to +%s; to relink, unlink this device in WhatsApp first and delete %s", dev.ID.User, a.DBPath)
 	}
-	cli := whatsmeow.NewClient(dev, logger{a.Log.With("whatsapp", a.Account)})
+	cli, ver := a.newClient(dev)
+	err = a.link(ctx, cli, phone, qrPath, out)
+	if errors.Is(err, errOutdated) {
+		if err := ver.refresh(ctx); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "WhatsApp asked for a newer client version. Trying again with the current one.")
+		cli, _ = a.newClient(dev)
+		err = a.link(ctx, cli, phone, qrPath, out)
+	}
+	return err
+}
+
+// link runs one pairing attempt.
+func (a *Adapter) link(ctx context.Context, cli *whatsmeow.Client, phone, qrPath string, out io.Writer) error {
 	qrs, err := cli.GetQRChannel(ctx)
 	if err != nil {
 		return err
@@ -525,6 +542,8 @@ func (a *Adapter) Link(ctx context.Context, phone, qrPath string, out io.Writer)
 			}
 			fmt.Fprintf(out, "Linked to +%s.\n", cli.Store.ID.User)
 			return nil
+		case whatsmeow.QRChannelClientOutdated.Event:
+			return errOutdated
 		case whatsmeow.QRChannelEventError:
 			return fmt.Errorf("pairing failed: %w", item.Error)
 		default:
