@@ -116,6 +116,12 @@ Habakkuk turns a bare number into `<digits>@s.whatsapp.net`. It uses a full id a
 - You see a typing indicator while a turn runs.
 - Voice replies are sent as push-to-talk voice notes.
 
+### When WhatsApp raises its minimum version
+
+A linked device tells WhatsApp which version of WhatsApp Web it is. From time to time WhatsApp raises the oldest version it accepts and refuses anything older. When that happens, Habakkuk looks up the current version on `web.whatsapp.com`, reconnects with it and carries on. `hk whatsapp link` does the same. You don't need to link again.
+
+If there is no newer version to report, `hk channels` shows "this client version is out of date". Run `hk update` then.
+
 ### Credentials
 
 Habakkuk stores the device credentials in `channels/whatsapp-<account>.db`. It makes every change to them as a SQLite transaction, so a crash or a full disk can't leave the credentials file half-written.

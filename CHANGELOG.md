@@ -4,6 +4,10 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Fixed
+
+- **WhatsApp keeps working when it raises its minimum version.** WhatsApp sometimes starts refusing older linked-device versions. Habakkuk used to retry with the refused version forever, and the log only said the channel had no heartbeat. It now looks up the current version and reconnects within seconds, for running channels and for `hk whatsapp link`. If there is nothing newer to report, it says so and asks you to run `hk update`. See [WhatsApp](docs/channels/whatsapp.md#when-whatsapp-raises-its-minimum-version).
+
 ## [0.4.0] - 2026-12-15
 
 Goals, a new dashboard you can run everything from, and one command that stops every agent. If you let other people message your agent (`allow_from: ["*"]`), update: this release closes ways a guest could read files outside the workspace or reach your other agents.
