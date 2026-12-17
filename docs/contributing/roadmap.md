@@ -21,6 +21,16 @@ Habakkuk ships in phases. Below is what goes into each one, and the gaps that ar
 - `send_file` delivery is at-least-once at the last step. If a crash happens after the platform accepted a file but before the job completed, the file is sent again. It's also sent again if a model repeats the call after a restart (a new tool call ID).
 - You can add script schedules with the CLI only. You can't declare them in `config.yaml` yet. There's no command to edit one in place, so remove it and add it again.
 
+## Planned for teams
+
+These come up once an agent works for a team and not for one person. None of them is built yet.
+
+- **People's own accounts.** Today every connection an agent uses belongs to the agent, so a teammate's request reaches a service under the same login as yours. The plan is for a connection to be either the agent's or each person's own. A person's connection would be used only for their own requests, never for a schedule's run. When it's missing, the agent would send that person a link to connect it and continue after they do.
+- **Memory for each person.** An agent has one `USER.md` profile, which assumes one user. The plan is a profile for each person the agent talks to, kept apart from the agent's own notes. There would also be a shared folder of read-only notes that every agent can see. A guest's turn would read and write only that guest's profile.
+- **Outbound limits for commands.** `fetch_url` and `view_image` already refuse private and cloud metadata addresses, but a shell command can connect anywhere. The plan is an outbound allowlist of hosts and ports for each agent's commands, with private and metadata addresses refused by default.
+- **Tests from real conversations.** Retros find what went wrong, but a fix is never checked against the conversation that showed the problem. The plan is to save a turn as a test case with one command, and to rerun the saved cases after any change to `SOUL.md`, a skill or the model. Cases would be judged on the path the agent took (tools called, approvals asked), not only on its final reply.
+- **One stop for everything.** `/stop` stops one chat's turn, and `hk schedules pause` stops schedules. There's no single command that stops every running turn, sub-agent and queued job at once. The plan is `hk stop --all`, which cancels running work, holds the queue and pauses schedules until `hk resume`.
+
 ## Known gaps on Windows
 
 Windows builds are new, and so far they've only run on CI. Two things need someone with a Windows machine. First, the browser doesn't follow popups opened by a page (the port-based launch Windows uses). Second, the dashboard's live activity stream timed out in one CI test. Both tests are skipped on Windows, with a pointer here. Computer use isn't supported on Windows yet.
