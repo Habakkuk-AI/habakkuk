@@ -4,6 +4,14 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Connect models from the dashboard.** A new **Settings → Models** page connects Anthropic, OpenAI and OpenRouter (and any key-based provider in your config): paste an API key, **Sign in with OpenRouter**, or **Sign in with ChatGPT**. Keys are tested with the provider before they're saved, encrypted with AES-256-GCM in `control.db` under `HABAKKUK_SECRET_KEY` or `$HABAKKUK_HOME/secret.key`, and never shown again (only the last four characters). Saved keys are used first, with environment variables such as `ANTHROPIC_API_KEY` as the fallback, and a new key works without a restart. The page shows which provider each agent uses and sets the default and backup models for every agent at once. See [Connecting from the dashboard](docs/models/providers.md#connecting-from-the-dashboard).
+
+### Changed
+
+- **"No model could answer" says what to do.** The message now points to Settings → Models, names a provider with no key as "isn't connected yet", and in the dashboard comes with a **Connect a model** button.
+
 ### Fixed
 
 - **WhatsApp keeps working when it raises its minimum version.** WhatsApp sometimes starts refusing older linked-device versions. Habakkuk used to retry with the refused version forever, and the log only said the channel had no heartbeat. It now looks up the current version and reconnects within seconds, for running channels and for `hk whatsapp link`. If there is nothing newer to report, it says so and asks you to run `hk update`. See [WhatsApp](docs/channels/whatsapp.md#when-whatsapp-raises-its-minimum-version).

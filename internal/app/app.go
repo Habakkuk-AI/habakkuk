@@ -43,6 +43,7 @@ import (
 	"github.com/habakkuk-ai/habakkuk/internal/llm/auth"
 	"github.com/habakkuk-ai/habakkuk/internal/llm/budget"
 	"github.com/habakkuk-ai/habakkuk/internal/llm/judge"
+	"github.com/habakkuk-ai/habakkuk/internal/llm/keystore"
 	"github.com/habakkuk-ai/habakkuk/internal/llm/usage"
 	"github.com/habakkuk-ai/habakkuk/internal/ops/hooks"
 	"github.com/habakkuk-ai/habakkuk/internal/ops/logs"
@@ -92,6 +93,7 @@ type App struct {
 	Pricer         *usage.Pricer   // prices usage for hk usage and /usage
 	Budget         *budget.Tracker // spending limits, checked before every model call
 	Auth           *auth.Store     // subscription logins (auth.json)
+	Keys           *keystore.Store // provider keys saved from the dashboard (encrypted in control.db); nil when off
 	Telemetry      *Telemetry      // metrics and trace export
 	Log            *slog.Logger
 	// Meetings attends video calls (meeting.go).
@@ -315,7 +317,7 @@ func (a *App) here(ctx context.Context, sessionID string) json.RawMessage {
 // controlMigrations is the single ordered schema for control.db. Packages
 // own their steps; sorting lets a package add a later step without caring
 // where it sits in this list.
-var controlMigrations = sortedMigrations(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations, goals.Migrations))
+var controlMigrations = sortedMigrations(slices.Concat(jobs.Migrations, channel.Migrations, schedule.Migrations, board.Migrations, goals.Migrations, keystore.Migrations))
 
 // OpenControl opens home's control.db on its own (creating and migrating
 // it as needed), for commands that need its stores without the rest of the

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -132,7 +134,7 @@ func (r *Router) Send(ctx context.Context, chain []Target, req Request, onEvent 
 		if errors.As(err, new(refreshError)) {
 			refused.other = true // a login refresh can fail for a passing reason
 		} else {
-			refused.add(ep.Name, act.Kind)
+			refused.add(ep.Name, act.Kind, err)
 		}
 		if !act.Fallback {
 			return nil, refused.err(errs)
@@ -214,6 +216,39 @@ func (r *Router) sendTarget(ctx context.Context, ep *Endpoint, t Target, req Req
 		return nil, r.noCredentials(ep)
 	}
 	return nil, lastErr
+}
+
+// SetCredentials replaces an endpoint's credentials while the router runs,
+// for a key someone connected or removed from the dashboard. Cool-downs of
+// the endpoint's keys are forgotten, so a new key is tried at once.
+func (r *Router) SetCredentials(endpoint string, creds []Credential) bool {
+	r.defaults()
+	ep, ok := r.Endpoints[endpoint]
+	if !ok {
+		return false
+	}
+	r.mu.Lock()
+	ep.Credentials = slices.Clone(creds)
+	for k := range r.cooldown {
+		if strings.HasPrefix(k, endpoint+"/") {
+			delete(r.cooldown, k)
+			delete(r.coolKind, k)
+		}
+	}
+	r.mu.Unlock()
+	r.recovered(endpoint)
+	return true
+}
+
+// Credentials returns a copy of an endpoint's credentials.
+func (r *Router) Credentials(endpoint string) []Credential {
+	ep, ok := r.Endpoints[endpoint]
+	if !ok {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(ep.Credentials)
 }
 
 func (r *Router) usableCredentials(ep *Endpoint) []Credential {

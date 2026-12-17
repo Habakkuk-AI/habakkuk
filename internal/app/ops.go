@@ -19,7 +19,7 @@ func (a *App) SecretValues() []string {
 			out = append(out, v)
 		}
 	}
-	return out
+	return append(out, a.Keys.Values()...) // keys saved from the dashboard
 }
 
 // SecretLookup reads credentials the way an open App does (environment,
