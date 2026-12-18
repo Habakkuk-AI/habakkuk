@@ -49,6 +49,23 @@ channels:
 
 Read what they wrote before you say yes. The guest chose the words, so treat it as you'd treat a request from anyone else on your team.
 
+### Opening one group to everyone in it
+
+`guest_chats` lists conversations where everyone may talk to the agent as a guest, while the rest of the account stays closed. It works like `allow_from: ["*"]` for those chats only. Guests get the same limits as anywhere else: no shell, no computer, no writes outside the workspace, no owner commands. You're still the owner there.
+
+```yaml
+channels:
+  whatsapp:
+    type: whatsapp
+    agent: friday
+    allow_from: ["+15551234567"]
+    guest_chats: ["120363012345678901@g.us"]     # Josh's career group
+    routes: {"120363012345678901@g.us": josh-coach}
+    unknown_dms: ignore
+```
+
+Guests can read what the answering agent remembers, so route each guest chat to its own agent with its own workspace and memory, as `routes` does here. Its persona (SOUL.md) sets the tone. A schedule that delivers to a guest chat runs as a guest's request too.
+
 ### Not answering strangers at all
 
 By default, someone who isn't listed or paired and writes to the agent one to one gets a pairing code, at most once every ten minutes. If the agent writes to people for you (see [Posting to other chats](../agents/multi-agent.md#posting-to-other-chats)), you may want them never to hear from it unless you asked it to write. Set `unknown_dms: ignore`:

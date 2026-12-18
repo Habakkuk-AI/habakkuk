@@ -73,3 +73,23 @@ func TestUnknownDMsIgnore(t *testing.T) {
 		t.Fatalf("unknown sender got %q and %d model calls", got, r.model.calls)
 	}
 }
+
+// guest_chats opens one group to everyone in it, as guests, and nothing else.
+func TestGuestChats(t *testing.T) {
+	r := newRig(t, &config.Channel{AllowFrom: []string{"1"}, GuestChats: []string{"-5"}, UnknownDMs: config.UnknownDMsIgnore})
+	ctx := context.Background()
+	other := Message{Account: "tg", Conversation: "-6", ID: "o1", Sender: "8", SenderName: "Bo", Text: "hello?", Mentioned: true}
+	r.g.Handle(ctx, other)
+	r.g.Handle(ctx, dm("d1", "let me in"))
+	in := Message{Account: "tg", Conversation: "-5", ID: "g1", Sender: "8", SenderName: "Bo", Text: "fix my resume", Mentioned: true}
+	r.g.Handle(ctx, in)
+	waitFor(t, "guest chat reply", hasText(r.a, "echo: Bo: fix my resume"))
+	time.Sleep(100 * time.Millisecond)
+	if got := r.a.texts(); len(got) != 1 {
+		t.Fatalf("got %q, want only the guest chat's reply", got)
+	}
+	ch := r.g.Channels["tg"]
+	if !ch.GuestIn("-5") || ch.GuestIn("-6") || r.g.owner(ctx, ch, in) {
+		t.Fatal("a guest chat member must be a guest, and only there")
+	}
+}

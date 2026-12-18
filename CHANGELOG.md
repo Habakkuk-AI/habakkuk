@@ -7,6 +7,7 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 ### Added
 
 - **Agents can post to chats you choose.** List chats under an agent's `chats` (`joshua: whatsapp:120363...@g.us`) and it gets `message_chat`, which posts to those chats by name and nowhere else. Another agent can hand it the update as a board card or a delegated task. A guest's turn can't post, and a turn that read outside content asks you first, with the text. See [Posting to other chats](docs/agents/multi-agent.md#posting-to-other-chats).
+- **`guest_chats` opens one chat to everyone in it.** List a group's id and its members can talk to the agent as guests, while the rest of the account stays closed. Route it to an agent of its own so they don't read your main agent's memory. See [Opening one group to everyone in it](docs/channels/settings.md#opening-one-group-to-everyone-in-it).
 - **`unknown_dms: ignore` keeps strangers from hearing from the agent.** A direct message from someone who isn't listed or paired is dropped without the pairing-code reply. See [Not answering strangers at all](docs/channels/settings.md#not-answering-strangers-at-all).
 
 ### Fixed

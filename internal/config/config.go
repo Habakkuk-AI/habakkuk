@@ -242,6 +242,11 @@ type Channel struct {
 	// ignore drops it without a word, so people the agent writes to on the
 	// owner's behalf never hear from it unasked.
 	UnknownDMs string `yaml:"unknown_dms"`
+	// GuestChats are conversations (such as a WhatsApp group's
+	// ...@g.us id) where everyone may talk to the agent as a guest, while
+	// the rest of the account stays closed to anyone not listed or
+	// paired: allow_from "*" for those chats only.
+	GuestChats []string `yaml:"guest_chats"`
 	// Stream shows the reply while it is being written, in one message
 	// edited as the text arrives, where the platform can edit messages
 	// (default true). Can be changed while serve runs, like progress.
@@ -648,6 +653,11 @@ func (c *Config) validateChannel(name string, ch *Channel) []error {
 		}
 	default:
 		bad("guest_dms %q must be on or off", ch.GuestDMs)
+	}
+	for _, conv := range ch.GuestChats {
+		if strings.TrimSpace(conv) == "" || conv == "*" {
+			bad("guest_chats lists conversation ids; %q is not one (use allow_from \"*\" to open the whole account)", conv)
+		}
 	}
 	switch ch.UnknownDMs {
 	case "", UnknownDMsPair, UnknownDMsIgnore:

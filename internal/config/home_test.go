@@ -81,3 +81,13 @@ func TestUnknownDMsValidation(t *testing.T) {
 		t.Errorf("maybe: %v", err)
 	}
 }
+
+func TestGuestChatsValidation(t *testing.T) {
+	base := strings.Replace(homeBase, "agent: habakkuk}", "agent: habakkuk, guest_chats: [%s]}", 1)
+	if _, err := Parse([]byte(strings.Replace(base, "%s", `"120363012345678901@g.us"`, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse([]byte(strings.Replace(base, "%s", `"*"`, 1))); err == nil || !strings.Contains(err.Error(), "guest_chats") {
+		t.Fatalf("*: %v", err)
+	}
+}

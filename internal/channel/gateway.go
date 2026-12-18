@@ -367,6 +367,9 @@ func (g *Gateway) allowed(ctx context.Context, ch *config.Channel, m Message) (b
 			return true, nil
 		}
 	}
+	if m.Conversation != "" && slices.Contains(ch.GuestChats, m.Conversation) {
+		return true, nil // a guest chat: everyone in it may talk, as a guest
+	}
 	return g.Store.Allowed(ctx, m.Account, m.Sender, m.SenderAlt)
 }
 
