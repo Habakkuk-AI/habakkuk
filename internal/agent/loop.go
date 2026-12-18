@@ -58,6 +58,10 @@ type Spec struct {
 	// ReportHome is off, results or all (home.go).
 	Home       string
 	ReportHome string
+	// Chats are the other chats message_chat may post to, by name:
+	// name -> CHANNEL:CONVERSATION[:THREAD]. Without any, the tool is not
+	// offered.
+	Chats map[string]string
 	// Loop ends turns that keep repeating themselves (loopguard.go).
 	Loop LoopLimits
 	// ProjectFiles is on (default when "") or off: whether new

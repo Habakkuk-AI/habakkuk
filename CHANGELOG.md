@@ -4,6 +4,11 @@ All notable changes to Habakkuk are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Agents can post to chats you choose.** List chats under an agent's `chats` (`joshua: whatsapp:120363...@g.us`) and it gets `message_chat`, which posts to those chats by name and nowhere else. Another agent can hand it the update as a board card or a delegated task. A guest's turn can't post, and a turn that read outside content asks you first, with the text. See [Posting to other chats](docs/agents/multi-agent.md#posting-to-other-chats).
+- **`unknown_dms: ignore` keeps strangers from hearing from the agent.** A direct message from someone who isn't listed or paired is dropped without the pairing-code reply. See [Not answering strangers at all](docs/channels/settings.md#not-answering-strangers-at-all).
+
 ### Fixed
 
 - **WhatsApp keeps working when it raises its minimum version.** WhatsApp sometimes starts refusing older linked-device versions. Habakkuk used to retry with the refused version forever, and the log only said the channel had no heartbeat. It now looks up the current version and reconnects within seconds, for running channels and for `hk whatsapp link`. If there is nothing newer to report, it says so and asks you to run `hk update`. See [WhatsApp](docs/channels/whatsapp.md#when-whatsapp-raises-its-minimum-version).

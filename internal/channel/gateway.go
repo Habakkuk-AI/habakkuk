@@ -175,7 +175,9 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if !ok {
-		if m.Direct {
+		if m.Direct && ch.IgnoresUnknownDMs() {
+			log.Debug("ignored direct message from unknown sender (unknown_dms: ignore)")
+		} else if m.Direct {
 			g.offerPairing(ctx, m, to)
 		} else {
 			log.Debug("ignored message from unknown sender in a group")

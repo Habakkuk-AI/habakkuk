@@ -278,6 +278,18 @@ const (
 	GuestDMsOff = "off" // guests are heard only in group chats
 )
 
+// Values of a channel's unknown_dms.
+const (
+	UnknownDMsPair   = "pair"   // an unknown sender gets a pairing code (default)
+	UnknownDMsIgnore = "ignore" // an unknown sender's direct message is dropped silently
+)
+
+// IgnoresUnknownDMs reports whether a direct message from a sender who is
+// neither listed nor paired is dropped without a reply.
+func (ch *Channel) IgnoresUnknownDMs() bool {
+	return ch != nil && ch.UnknownDMs == UnknownDMsIgnore
+}
+
 // GuestDMsClosed reports whether a guest's direct message on the account
 // is turned away.
 func (ch *Channel) GuestDMsClosed() bool {

@@ -1,0 +1,75 @@
+package channel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/habakkuk-ai/habakkuk/internal/agent"
+	"github.com/habakkuk-ai/habakkuk/internal/config"
+	"github.com/habakkuk-ai/habakkuk/internal/tools"
+)
+
+func TestMessageChatTool(t *testing.T) {
+	r := newTeamRig(t, agent.ReportResults, "")
+	r.g.Runner.Agents["marketing"].Chats = map[string]string{"joshua": "slack:C9", "olu": "slack:C10"}
+	tool := messageChatTool{r.g}
+	run := func(env *tools.Env, call, chat, text string) (string, error) {
+		in, _ := json.Marshal(map[string]string{"chat": chat, "text": text})
+		return tool.Run(tools.WithCallID(context.Background(), call), env, in)
+	}
+	env := &tools.Env{Agent: "marketing", Session: "ses_1", Mode: tools.ModeWorkspace}
+	if out, err := run(env, "c1", "joshua", "Two new jobs for you."); err != nil || !strings.Contains(out, "joshua") {
+		t.Fatalf("post: %q %v", out, err)
+	}
+	if _, err := run(env, "c1", "joshua", "Two new jobs for you."); err != nil { // the same call, retried
+		t.Fatal(err)
+	}
+	waitFor(t, "post", hasText(r.slack, "Two new jobs for you."))
+	time.Sleep(100 * time.Millisecond)
+	if got := r.slack.sentTo(); len(got) != 1 || got[0].Conversation != "C9" {
+		t.Fatalf("slack got %+v, want one post to C9", got)
+	}
+
+	if _, err := run(env, "c2", "mum", "hi"); err == nil || !strings.Contains(err.Error(), "joshua, olu") {
+		t.Fatalf("unlisted chat: %v", err)
+	}
+	if _, err := run(&tools.Env{Agent: "boss", Session: "ses_2"}, "c3", "joshua", "hi"); err == nil || !strings.Contains(err.Error(), "no other chats") {
+		t.Fatalf("agent without chats: %v", err)
+	}
+	if _, err := run(env, "c4", "joshua", " "); err == nil {
+		t.Fatal("empty text accepted")
+	}
+	guest := &tools.Env{Agent: "marketing", Session: "ses_1", Policy: &tools.Policy{Guest: true}}
+	if _, err := run(guest, "c5", "joshua", "hi"); !errors.Is(err, tools.ErrDenied) {
+		t.Fatalf("guest: %v", err)
+	}
+	ro := &tools.Env{Agent: "marketing", Session: "ses_1", Mode: tools.ModeReadOnly}
+	if _, err := run(ro, "c6", "joshua", "hi"); !errors.Is(err, tools.ErrDenied) {
+		t.Fatalf("read-only: %v", err)
+	}
+}
+
+// A turn that read outside content asks the owner before every post.
+func TestMessageChatConfirmsWhenTainted(t *testing.T) {
+	in := json.RawMessage(`{"chat":"joshua","text":"hi"}`)
+	if c := (messageChatTool{}).Confirm(context.Background(), &tools.Env{}, in); c != "" {
+		t.Fatalf("clean turn asks: %q", c)
+	}
+	c := (messageChatTool{}).Confirm(context.Background(), &tools.Env{Taint: tools.NewTaint(true)}, in)
+	if !strings.Contains(c, "joshua") || !strings.Contains(c, "outside content") {
+		t.Fatalf("tainted turn: %q", c)
+	}
+}
+
+func TestUnknownDMsIgnore(t *testing.T) {
+	r := newRig(t, &config.Channel{UnknownDMs: config.UnknownDMsIgnore})
+	r.g.Handle(context.Background(), dm("m1", "hi"))
+	time.Sleep(150 * time.Millisecond)
+	if got := r.a.texts(); len(got) != 0 || r.model.calls != 0 {
+		t.Fatalf("unknown sender got %q and %d model calls", got, r.model.calls)
+	}
+}

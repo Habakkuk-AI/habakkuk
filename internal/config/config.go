@@ -170,6 +170,11 @@ type Agent struct {
 	// default with a home: a short result when such work finishes) or all
 	// (also a line when it starts).
 	ReportHome string `yaml:"report_home"`
+	// Chats are the other chats the agent may post to with message_chat,
+	// by a short name: name -> CHANNEL:CONVERSATION[:THREAD], as `hk send`
+	// takes it. Only the chats listed here can be reached, so the agent
+	// cannot write to anyone else on the owner's behalf.
+	Chats map[string]string `yaml:"chats"`
 	// Budget caps this agent's model spending (budget.go); nil is no cap.
 	Budget *Budget `yaml:"budget"`
 	// LoopGuard ends a turn that keeps repeating itself (guards.go).
@@ -232,6 +237,11 @@ type Channel struct {
 	// guest's direct message is answered once with a short note and goes
 	// no further.
 	GuestDMs string `yaml:"guest_dms"`
+	// UnknownDMs is what a direct message from a sender who is neither
+	// listed nor paired gets: pair (default) answers with a pairing code;
+	// ignore drops it without a word, so people the agent writes to on the
+	// owner's behalf never hear from it unasked.
+	UnknownDMs string `yaml:"unknown_dms"`
 	// Stream shows the reply while it is being written, in one message
 	// edited as the text arrives, where the platform can edit messages
 	// (default true). Can be changed while serve runs, like progress.
@@ -638,6 +648,11 @@ func (c *Config) validateChannel(name string, ch *Channel) []error {
 		}
 	default:
 		bad("guest_dms %q must be on or off", ch.GuestDMs)
+	}
+	switch ch.UnknownDMs {
+	case "", UnknownDMsPair, UnknownDMsIgnore:
+	default:
+		bad("unknown_dms %q must be pair or ignore", ch.UnknownDMs)
 	}
 	if ch.SessionIdle < 0 {
 		bad("session_idle must not be negative")
