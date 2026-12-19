@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,7 @@ type Adapter struct {
 	db        *sql.DB
 	container *sqlstore.Container
 	client    *whatsmeow.Client
+	groups    groupNames
 }
 
 func New(account, dbPath, backupDir string, log *slog.Logger) *Adapter {
@@ -127,7 +129,16 @@ func (a *Adapter) Run(ctx context.Context, in channel.Inbox) error {
 		switch v := evt.(type) {
 		case *events.Message:
 			if m, ok := convert(cli, v); ok {
+				if v.Info.IsGroup {
+					m.ChatName = a.groups.name(ctx, cli, v.Info.Chat.ToNonAD(), a.Log)
+				}
 				in.Deliver(ctx, m)
+			}
+		case *events.JoinedGroup:
+			a.groups.set(v.GroupInfo.JID, v.GroupInfo.Name)
+		case *events.GroupInfo:
+			if v.Name != nil {
+				a.groups.set(v.JID, v.Name.Name)
 			}
 		case *events.Connected:
 			in.Connected("+" + dev.ID.User)
@@ -395,8 +406,34 @@ func (a *Adapter) Send(ctx context.Context, to channel.Address, text, _ string) 
 	if err != nil {
 		return err
 	}
-	_, err = cli.SendMessage(ctx, jid, &waE2E.Message{Conversation: proto.String(text)})
+	_, err = cli.SendMessage(ctx, jid, textMessage(jid, text))
 	return sendErr(err)
+}
+
+// mentionRe finds @-tags written as a phone number in international form
+// (@2348031234567), which is how WhatsApp shows a tag in the text.
+var mentionRe = regexp.MustCompile(`(^|[^\w@])@(\d{7,15})\b`)
+
+// textMessage is a text message to jid. In a group, every @number in the
+// text becomes a real tag, so the person tagged gets notified.
+func textMessage(jid types.JID, text string) *waE2E.Message {
+	if jid.Server != types.GroupServer {
+		return &waE2E.Message{Conversation: proto.String(text)}
+	}
+	var tagged []string
+	seen := map[string]bool{}
+	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
+		j := types.NewJID(m[2], types.DefaultUserServer).String()
+		if !seen[j] {
+			seen[j] = true
+			tagged = append(tagged, j)
+		}
+	}
+	if len(tagged) == 0 {
+		return &waE2E.Message{Conversation: proto.String(text)}
+	}
+	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+		Text: proto.String(text), ContextInfo: &waE2E.ContextInfo{MentionedJID: tagged}}}
 }
 
 // Habakkuk's caps on files it sends; images over maxImage go as documents.

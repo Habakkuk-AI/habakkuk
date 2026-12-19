@@ -217,6 +217,9 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 	if q := quoteLine(m.Quote); q != "" {
 		text = strings.TrimSpace(q + "\n" + text)
 	}
+	if !m.Direct && strings.TrimSpace(m.ChatName) != "" {
+		text = groupLine(m.ChatName) + "\n" + text
+	}
 	media := g.ingest(ctx, conv.Agent, m.Attachments)
 	from := to
 	from.Trust = TrustGuest
@@ -1293,4 +1296,15 @@ var TypedChannels = []string{"telegram", "whatsapp", "whatsappcloud", "whatsappa
 func (g *Gateway) typed(m Message, owner bool) bool {
 	ch := g.Channels[m.Account]
 	return ch != nil && slices.Contains(TypedChannels, ch.Type) && typed(m, owner)
+}
+
+// groupLine tells the agent which group a message came from, by the title
+// the platform reports, so a turn in a group knows whose chat it is in.
+// Each group is a conversation of its own, with no memory of the others.
+func groupLine(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if utf8.RuneCountInString(name) > 100 {
+		name = string([]rune(name)[:100])
+	}
+	return fmt.Sprintf("[in the group chat %q]", name)
 }

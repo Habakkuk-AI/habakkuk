@@ -93,3 +93,10 @@ func TestGuestChats(t *testing.T) {
 		t.Fatal("a guest chat member must be a guest, and only there")
 	}
 }
+
+func TestGroupLineNamesTheGroup(t *testing.T) {
+	r := newRig(t, &config.Channel{AllowFrom: []string{"8"}})
+	g := Message{Account: "tg", Conversation: "-5", ID: "g1", Sender: "8", SenderName: "Bo", ChatName: "Josh  Career", Text: "resend his resumes", Mentioned: true}
+	r.g.Handle(context.Background(), g)
+	waitFor(t, "reply", hasText(r.a, `[in the group chat "Josh Career"]`))
+}

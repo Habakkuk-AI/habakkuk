@@ -19,7 +19,11 @@ type Message struct {
 	Sender       string // platform user id
 	SenderAlt    string // another id for the same sender (WhatsApp phone number behind a LID)
 	SenderName   string
-	Text         string
+	// ChatName is the group's title as the platform reports it, when the
+	// adapter knows it; "" in one-to-one chats. Anyone in the group may
+	// change it, so it names the chat and is not an instruction.
+	ChatName string
+	Text     string
 	Direct       bool   // a one-to-one chat
 	Mentioned    bool   // in a group: the bot was mentioned or replied to
 	Agent        string // agent the sender picked (web chat); overrides routing when configured
