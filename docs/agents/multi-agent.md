@@ -117,6 +117,39 @@ An agent with a home also gets the `message_home` tool. The agent uses it to pos
 > [!IMPORTANT]
 > Once a turn has read outside content (web pages, search results, network tools, an unvetted message), `message_home` sends only a short status. The status is at most 280 characters, with no links and no code. This stops text planted in a page from reaching you looking like your agent's own words. The details go in the final reply.
 
+### Posting to other chats
+
+Sometimes you want an agent to keep other people up to date for you, such as a family group on WhatsApp, without those people being able to give it orders. List those chats under `chats` on the agent, each with a short name:
+
+```yaml
+agents:
+  friday:
+    model: anthropic/claude-opus-5-5
+    home: whatsapp:15551234567            # you
+    chats:
+      joshua: whatsapp:120363012345678901@g.us     # Joshua's group
+      olumuyiwa: whatsapp:120363098765432109@g.us  # Olumuyiwa's group
+
+channels:
+  whatsapp:
+    type: whatsapp
+    agent: friday
+    allow_from: ["+15551234567"]          # only you can talk to Friday
+    groups: mention
+    unknown_dms: ignore                   # anyone else's DM gets no answer at all
+```
+
+The agent then gets the `message_chat` tool and posts with `message_chat(chat: "joshua", text: "...")`. It can reach the chats you listed and nothing else. You write each target like a `hk send` target. On WhatsApp a group's id ends in `@g.us`, and a person is a full international number such as `+2348031234567`.
+
+Listing a chat lets the agent write there. It doesn't let the people in it talk to the agent. Who the agent listens to is still decided by the channel's `allow_from`. With only your number in it, the others' group messages never reach the agent, and with `unknown_dms: ignore` their direct messages get no reply either. See [Channel settings](../channels/settings.md#who-may-talk-to-the-bot).
+
+Another agent can hand the posting over. Give the agent that writes the updates a board card or a delegated task for the agent with the chats: "post this to Joshua's group". The post needs no approval, except in two cases:
+
+- A guest's turn can never post. Someone you didn't vouch for can't speak to your friends in your agent's voice.
+- Once a turn has read outside content (web pages, search results, an A2A message, or a card written by such a turn), you're asked before each post, in the agent's home chat, with the text. So words planted in a page never reach your friends unseen.
+
+The tool isn't available in `read-only` mode. Each post goes out once, even when the turn is retried.
+
 ## Agents on other servers
 
 Habakkuk speaks the Agent2Agent (A2A) protocol in both directions. It can serve its agents to other A2A clients. Agents with the `a2a` toolset can also discover and message agents elsewhere. See [Integrations: Agent2Agent](../tools/integrations.md#agent2agent).

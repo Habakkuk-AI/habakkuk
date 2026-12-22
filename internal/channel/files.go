@@ -38,13 +38,15 @@ type outFile struct {
 	Seconds   int    `json:"seconds,omitempty"` // a voice note's length
 }
 
-// RegisterTools adds send_file, clarify, poll and message_home to the core
-// toolset. Agents without a home chat are not offered message_home.
+// RegisterTools adds send_file, clarify, poll, message_home and
+// message_chat to the core toolset. Agents without a home chat are not
+// offered message_home, nor agents without other chats message_chat.
 func RegisterTools(r *tools.Registry, g *Gateway) {
 	r.Register("core", sendFileTool{g})
 	r.Register("core", clarifyTool{g})
 	r.Register("core", pollTool{g})
 	r.Register("core", messageHomeTool{g})
+	r.Register("core", messageChatTool{g})
 }
 
 var errNoChat = errors.New("send_file only works in a chat conversation (a messaging channel) and this session is not one; tell the user the file's path instead")

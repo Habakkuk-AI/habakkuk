@@ -278,6 +278,28 @@ const (
 	GuestDMsOff = "off" // guests are heard only in group chats
 )
 
+// Values of a channel's unknown_dms.
+const (
+	UnknownDMsPair   = "pair"   // an unknown sender gets a pairing code (default)
+	UnknownDMsIgnore = "ignore" // an unknown sender's direct message is dropped silently
+)
+
+// IgnoresUnknownDMs reports whether a direct message from a sender who is
+// neither listed nor paired is dropped without a reply.
+func (ch *Channel) IgnoresUnknownDMs() bool {
+	return ch != nil && ch.UnknownDMs == UnknownDMsIgnore
+}
+
+// GuestIn reports whether everyone in a conversation may talk to the
+// agent as a guest: the account is open to all, or the conversation is
+// one of its guest_chats.
+func (ch *Channel) GuestIn(conversation string) bool {
+	if ch == nil || ch.OwnerOnly() {
+		return false
+	}
+	return ch.OpenToAll() || slices.Contains(ch.GuestChats, conversation)
+}
+
 // GuestDMsClosed reports whether a guest's direct message on the account
 // is turned away.
 func (ch *Channel) GuestDMsClosed() bool {

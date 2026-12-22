@@ -205,6 +205,7 @@ func Open(ctx context.Context, home string, log *slog.Logger) (*App, error) {
 		}
 		agentFeatures(ac, spec)
 		spec.Home, spec.ReportHome = ac.Home, ac.ReportHome
+		spec.Chats = ac.Chats
 		if spec.Approvals != tools.ApproveHuman {
 			spec.Reviewer = newReviewer(a, name, ac, spec.Chain)
 		}

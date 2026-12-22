@@ -115,6 +115,8 @@ Habakkuk turns a bare number into `<digits>@s.whatsapp.net`. It uses a full id a
 - Text, images, files and voice notes come in. Images up to 16 MB, documents up to 100 MB and voice notes go out.
 - You see a typing indicator while a turn runs.
 - Voice replies are sent as push-to-talk voice notes.
+- In a group, the agent is told the group's title (`[in the group chat "Josh Career"]`), so it knows whose chat it's in. Each group is a separate conversation with no memory of the others. The title is looked up the first time the group writes and kept for an hour, and a rename updates it at once.
+- In a group, the agent can tag someone by writing `@` and their number in international form, such as `@2348031234567`. The person gets a real WhatsApp mention.
 
 ### When WhatsApp raises its minimum version
 
