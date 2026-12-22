@@ -22,12 +22,12 @@ type Message struct {
 	// ChatName is the group's title as the platform reports it, when the
 	// adapter knows it; "" in one-to-one chats. Anyone in the group may
 	// change it, so it names the chat and is not an instruction.
-	ChatName string
-	Text     string
-	Direct       bool   // a one-to-one chat
-	Mentioned    bool   // in a group: the bot was mentioned or replied to
-	Agent        string // agent the sender picked (web chat); overrides routing when configured
-	Attachments  []Attachment
+	ChatName    string
+	Text        string
+	Direct      bool   // a one-to-one chat
+	Mentioned   bool   // in a group: the bot was mentioned or replied to
+	Agent       string // agent the sender picked (web chat); overrides routing when configured
+	Attachments []Attachment
 	// Callback is the data of a button the sender pressed (ButtonSender).
 	// Such a message is a button press, not text for the agent.
 	Callback string

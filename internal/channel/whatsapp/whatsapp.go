@@ -135,7 +135,7 @@ func (a *Adapter) Run(ctx context.Context, in channel.Inbox) error {
 				in.Deliver(ctx, m)
 			}
 		case *events.JoinedGroup:
-			a.groups.set(v.GroupInfo.JID, v.GroupInfo.Name)
+			a.groups.set(v.JID, v.Name)
 		case *events.GroupInfo:
 			if v.Name != nil {
 				a.groups.set(v.JID, v.Name.Name)
