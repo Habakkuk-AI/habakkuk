@@ -48,6 +48,9 @@ func (t *turn) toolSpecs() []llm.ToolSpec {
 	if t.spec.Home == "" {
 		all = withoutHomeTool(all)
 	}
+	if len(t.spec.Chats) == 0 {
+		all = withoutTool(all, MessageChatName)
+	}
 	if t.spec.ToolSearchOver <= 0 || len(all) <= t.spec.ToolSearchOver {
 		return all
 	}

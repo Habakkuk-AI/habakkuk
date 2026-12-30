@@ -175,7 +175,9 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if !ok {
-		if m.Direct {
+		if m.Direct && ch.IgnoresUnknownDMs() {
+			log.Debug("ignored direct message from unknown sender (unknown_dms: ignore)")
+		} else if m.Direct {
 			g.offerPairing(ctx, m, to)
 		} else {
 			log.Debug("ignored message from unknown sender in a group")
@@ -214,6 +216,9 @@ func (g *Gateway) Handle(ctx context.Context, m Message) {
 	}
 	if q := quoteLine(m.Quote); q != "" {
 		text = strings.TrimSpace(q + "\n" + text)
+	}
+	if !m.Direct && strings.TrimSpace(m.ChatName) != "" {
+		text = groupLine(m.ChatName) + "\n" + text
 	}
 	media := g.ingest(ctx, conv.Agent, m.Attachments)
 	from := to
@@ -364,6 +369,9 @@ func (g *Gateway) allowed(ctx context.Context, ch *config.Channel, m Message) (b
 		if id == "*" || id == m.Sender || (m.SenderAlt != "" && id == m.SenderAlt) {
 			return true, nil
 		}
+	}
+	if m.Conversation != "" && slices.Contains(ch.GuestChats, m.Conversation) {
+		return true, nil // a guest chat: everyone in it may talk, as a guest
 	}
 	return g.Store.Allowed(ctx, m.Account, m.Sender, m.SenderAlt)
 }
@@ -1288,4 +1296,15 @@ var TypedChannels = []string{"telegram", "whatsapp", "whatsappcloud", "whatsappa
 func (g *Gateway) typed(m Message, owner bool) bool {
 	ch := g.Channels[m.Account]
 	return ch != nil && slices.Contains(TypedChannels, ch.Type) && typed(m, owner)
+}
+
+// groupLine tells the agent which group a message came from, by the title
+// the platform reports, so a turn in a group knows whose chat it is in.
+// Each group is a conversation of its own, with no memory of the others.
+func groupLine(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if utf8.RuneCountInString(name) > 100 {
+		name = string([]rune(name)[:100])
+	}
+	return fmt.Sprintf("[in the group chat %q]", name)
 }

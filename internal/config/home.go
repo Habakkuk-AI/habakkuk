@@ -39,6 +39,7 @@ func (c *Config) validateHomes() []error {
 		default:
 			errs = append(errs, fmt.Errorf("agent %s: report_home %q must be off, results or all", name, a.ReportHome))
 		}
+		errs = append(errs, c.validateChats(name, a)...)
 		if a.Home == "" {
 			continue
 		}
@@ -63,4 +64,42 @@ func HomeChannel(home string) (string, bool) {
 		return "", false
 	}
 	return account, true
+}
+
+// validateChats checks an agent's message_chat targets: each has a short
+// name and names a configured messaging channel.
+func (c *Config) validateChats(name string, a *Agent) []error {
+	var errs []error
+	for _, chat := range sortedKeys(a.Chats) {
+		target := a.Chats[chat]
+		if !validChatName(chat) {
+			errs = append(errs, fmt.Errorf("agent %s: chats: name %q must be letters, digits, - or _ (at most 40)", name, chat))
+			continue
+		}
+		account, ok := HomeChannel(target)
+		if !ok {
+			errs = append(errs, fmt.Errorf("agent %s: chats.%s %q: want CHANNEL:CONVERSATION or CHANNEL:CONVERSATION:THREAD (e.g. whatsapp:120363012345678901@g.us)", name, chat, target))
+			continue
+		}
+		ch := c.Channels[account]
+		switch {
+		case ch == nil:
+			errs = append(errs, fmt.Errorf("agent %s: chats.%s %q names channel %q, which is not configured (add it under channels)", name, chat, target, account))
+		case !ch.MessagingChannel():
+			errs = append(errs, fmt.Errorf("agent %s: chats.%s %q names channel %q, a %s channel, which cannot post to other chats", name, chat, target, account, ch.Type))
+		}
+	}
+	return errs
+}
+
+func validChatName(s string) bool {
+	if s == "" || len(s) > 40 {
+		return false
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
 }

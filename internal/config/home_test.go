@@ -49,3 +49,45 @@ func TestHomeValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestChatsValidation(t *testing.T) {
+	cfg, err := Parse([]byte(withAgent(`{model: p/m, chats: {alex: "wa-marketing:120363012345678901@g.us", sam_2: "wa-marketing:+447700900123"}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Agents["habakkuk"].Chats["alex"]; got != "wa-marketing:120363012345678901@g.us" {
+		t.Fatalf("chats: %q", got)
+	}
+	for agent, want := range map[string]string{
+		`{model: p/m, chats: {alex: "telegram:123"}}`:          `names channel "telegram", which is not configured`,
+		`{model: p/m, chats: {alex: "wa-marketing"}}`:          "want CHANNEL:CONVERSATION",
+		`{model: p/m, chats: {"my friend": "wa-marketing:1"}}`: "must be letters, digits",
+	} {
+		_, err := Parse([]byte(withAgent(agent)))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", agent, want, err)
+		}
+	}
+}
+
+func TestUnknownDMsValidation(t *testing.T) {
+	base := strings.Replace(homeBase, "agent: habakkuk}", "agent: habakkuk, unknown_dms: %s}", 1)
+	for _, v := range []string{"pair", "ignore"} {
+		if _, err := Parse([]byte(strings.Replace(base, "%s", v, 1))); err != nil {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+	if _, err := Parse([]byte(strings.Replace(base, "%s", "maybe", 1))); err == nil || !strings.Contains(err.Error(), "unknown_dms") {
+		t.Errorf("maybe: %v", err)
+	}
+}
+
+func TestGuestChatsValidation(t *testing.T) {
+	base := strings.Replace(homeBase, "agent: habakkuk}", "agent: habakkuk, guest_chats: [%s]}", 1)
+	if _, err := Parse([]byte(strings.Replace(base, "%s", `"120363012345678901@g.us"`, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse([]byte(strings.Replace(base, "%s", `"*"`, 1))); err == nil || !strings.Contains(err.Error(), "guest_chats") {
+		t.Fatalf("*: %v", err)
+	}
+}

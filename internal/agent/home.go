@@ -38,6 +38,11 @@ const GoalsToolset = "goals"
 // offered only to agents with a home.
 const MessageHomeName = "message_home"
 
+// MessageChatName is the tool that posts to one of the other chats the
+// owner listed for the agent (agents.NAME.chats). It is offered only to
+// agents with such chats.
+const MessageChatName = "message_chat"
+
 // HomeNews is one post for an agent's home chat: work starting (Started)
 // or finished (Final). Whether the turn came from the home chat itself
 // can only be told by whoever reads Origin (the channel gateway), so it
@@ -123,9 +128,14 @@ func taskLine(text string) string {
 
 // withoutHomeTool drops message_home for an agent with no home chat.
 func withoutHomeTool(specs []llm.ToolSpec) []llm.ToolSpec {
+	return withoutTool(specs, MessageHomeName)
+}
+
+// withoutTool drops the named tool from specs.
+func withoutTool(specs []llm.ToolSpec, name string) []llm.ToolSpec {
 	out := specs[:0:0]
 	for _, s := range specs {
-		if s.Name != MessageHomeName {
+		if s.Name != name {
 			out = append(out, s)
 		}
 	}
