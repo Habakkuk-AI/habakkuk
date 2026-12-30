@@ -504,3 +504,13 @@ func TestSilentReplyIsNotSentAndDeliverSends(t *testing.T) {
 		t.Fatalf("sent %q", got)
 	}
 }
+
+func (r *recorder) sentTo() []Address {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Address, len(r.sent))
+	for i, s := range r.sent {
+		out[i] = s.To
+	}
+	return out
+}

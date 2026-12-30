@@ -63,8 +63,9 @@ func TurnPolicy(cfg *config.Config, agentName string, origin json.RawMessage) (p
 		p.GuestAsk = ch.GuestsAskHome() && ac != nil && ac.Home != ""
 	case "":
 		// A turn with no sender behind it (a schedule, a goal carried on): on an
-		// account anyone can talk to, assume a guest asked for it.
-		p.Guest = ch.OpenToAll()
+		// account anyone can talk to, or in one of its guest chats, assume
+		// a guest asked for it.
+		p.Guest = ch.GuestIn(addr.Conversation)
 	}
 	if !p.Guest && !external {
 		// The owner's chat, or a schedule delivering there: rules saved in
